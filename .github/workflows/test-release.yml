@@ -1,0 +1,48 @@
+name: Test release
+
+# Pushing a tag such as test-1 publishes the Android and Windows builds of that
+# commit as a pre-release, once their tests have passed. It reuses the files
+# from the Build workflow, and doesn't wait for macOS and iOS.
+on:
+  push:
+    tags: ['test-*']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for this commit's builds to pass
+        run: |
+          while true; do
+            run=$(gh api "repos/$GH_REPO/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty')
+            if [ -n "$run" ]; then
+              jobs=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "test" or .name == "android" or .name == "windows") | .conclusion // "waiting"')
+              [ "$(grep -c '^success$' <<< "$jobs")" = 3 ] && break
+              if grep -qE 'failure|cancelled|timed_out|skipped' <<< "$jobs"; then
+                echo "::error::The builds for this commit did not pass."; exit 1
+              fi
+            fi
+            sleep 20
+          done
+          echo "RUN=$run" >> "$GITHUB_ENV"
+      - name: Fetch them
+        run: |
+          for name in android windows; do
+            id=$(gh api "repos/$GH_REPO/actions/runs/$RUN/artifacts" --jq ".artifacts[] | select(.name == \"wheels-of-steel-$name\") | .id")
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.zip"
+            unzip -q "$name.zip" -d files
+          done
+          ls -l files
+      - name: Publish
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/* --prerelease \
+            --title "Early test (${GITHUB_REF_NAME})" --notes-file .github/test-release-notes.md
