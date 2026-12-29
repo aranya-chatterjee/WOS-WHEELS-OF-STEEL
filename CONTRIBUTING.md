@@ -48,6 +48,8 @@ GitHub then builds the app for all four platforms.
 
 ## Making a release
 
+For an early test version, open **Actions > Test release** and choose **Run workflow**. It publishes the Android and Windows builds of that branch once their tests pass.
+
 Push a tag such as `v0.1.0`. GitHub builds everything and prepares a draft release, which a maintainer checks and publishes.
 
 Android updates only install over an older version signed with the same key. Before the first public release, create a key with the alias `release`, keep a backup somewhere safe, and save it in the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`. Never commit it.

@@ -1,11 +1,11 @@
 name: Test release
 
-# Pushing a tag such as test-1 publishes the Android and Windows builds of that
-# commit as a pre-release, once their tests have passed. It reuses the files
-# from the Build workflow, and doesn't wait for macOS and iOS.
+# Run by hand from the Actions tab. Publishes the Android and Windows builds of
+# the chosen branch as a pre-release named test-1, test-2 and so on, once their
+# tests have passed. It reuses the files from the Build workflow, and doesn't
+# wait for macOS and iOS.
 on:
-  push:
-    tags: ['test-*']
+  workflow_dispatch:
 
 permissions:
   actions: read
@@ -44,5 +44,7 @@ jobs:
           ls -l files
       - name: Publish
         run: |
-          gh release create "$GITHUB_REF_NAME" files/* --prerelease \
-            --title "Early test (${GITHUB_REF_NAME})" --notes-file .github/test-release-notes.md
+          last=$(gh release list --limit 200 --json tagName --jq '[.[].tagName | select(test("^test-[0-9]+$")) | ltrimstr("test-") | tonumber] | max // 0')
+          tag="test-$((last + 1))"
+          gh release create "$tag" files/* --prerelease --target "$GITHUB_SHA" \
+            --title "Early test $((last + 1))" --notes-file .github/test-release-notes.md
