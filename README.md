@@ -54,7 +54,9 @@ flutter run
 
 New here? [CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is laid out and what needs doing.
 
-## Credits
+## Licence and credits
+
+The code is under the [MIT licence](LICENSE).
 
 Fonts are Barlow and Bagel Fat One, under the SIL Open Font License (see `assets/fonts`). The demo records and their covers are made up and drawn in code.
 
