@@ -152,7 +152,7 @@ void main() {
     await tester.tap(find.text('Try the demo'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Demo record, side A'), findsOneWidget);
+    expect(find.text('Peach Soda'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -257,7 +257,7 @@ void main() {
     await tester.ensureVisible(find.byTooltip('Next track'));
     await tester.tap(find.byTooltip('Next track'));
     await tester.pumpAndSettle();
-    expect(find.text('Demo record, side B'), findsOneWidget);
+    expect(find.text('Neon Laundry'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

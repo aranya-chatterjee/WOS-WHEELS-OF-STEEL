@@ -5,12 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'music/system_connection.dart';
 import 'music/demo_connection.dart';
+import 'music/demo_covers.dart';
 import 'music/player.dart';
 import 'style_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final android = defaultTargetPlatform == TargetPlatform.android;
+  // A browser reports the phone it runs on, but can't reach its music.
+  final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final style = StyleStore(
     await SharedPreferences.getInstance(),
     onChanged: android
@@ -21,11 +23,12 @@ Future<void> main() async {
           )
         : null,
   );
-  final windows = defaultTargetPlatform == TargetPlatform.windows;
+  final windows = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
   // macOS and iOS connections plug in here as they are built.
   final player = Player(
-    demo: DemoConnection(),
+    demo: DemoConnection(covers: drawDemoCovers()),
     device: android || windows ? SystemConnection() : null,
   );
+  if (kIsWeb) player.play(); // The web version is a showcase, so start spinning.
   runApp(WheelsOfSteel(player: player, style: style));
 }

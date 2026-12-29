@@ -1,27 +1,37 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'music_connection.dart';
 import 'now_playing.dart';
 
-/// A silent, made-up record so the deck can be tried without any music.
+/// A few silent, made-up records so the deck can be tried without any music.
 class DemoConnection implements MusicConnection {
-  DemoConnection({this.now = DateTime.now});
+  DemoConnection({this.now = DateTime.now, Future<List<Uint8List>>? covers}) {
+    covers?.then((c) {
+      _covers = c;
+      _emit(_load(position: _state.positionAt(now()), playing: _state.playing));
+    }, onError: (Object _) {}); // Without covers the records keep a plain label.
+  }
 
   final DateTime Function() now;
   final _out = StreamController<MusicUpdate>.broadcast();
-  static const _sides = [
-    ('Demo record, side A', Duration(minutes: 3, seconds: 48)),
-    ('Demo record, side B', Duration(minutes: 5, seconds: 12)),
+  List<Uint8List> _covers = const [];
+  static const _records = [
+    ('Peach Soda', Duration(minutes: 3, seconds: 48)),
+    ('Neon Laundry', Duration(minutes: 2, seconds: 56)),
+    ('Moon Jelly', Duration(minutes: 5, seconds: 12)),
+    ('Bus Stop Disco', Duration(minutes: 3, seconds: 21)),
   ];
-  int _side = 0;
+  int _at = 0;
   late NowPlaying _state = _load();
 
-  NowPlaying _load({bool playing = false}) => NowPlaying(
-    title: _sides[_side].$1,
-    artist: 'No sound, just for trying the deck',
+  NowPlaying _load({Duration position = Duration.zero, bool playing = false}) => NowPlaying(
+    title: _records[_at].$1,
+    artist: 'Demo record, no sound',
     source: 'Demo',
-    position: Duration.zero,
-    duration: _sides[_side].$2,
+    art: _at < _covers.length ? _covers[_at] : null,
+    position: position,
+    duration: _records[_at].$2,
     playing: playing,
     updatedAt: now(),
     canSeek: true,
@@ -42,11 +52,17 @@ class DemoConnection implements MusicConnection {
     ),
   );
 
-  @override
-  Stream<MusicUpdate> get updates async* {
-    yield MusicUpdate(ConnectionStatus.connected, _state);
-    yield* _out.stream;
+  void _change(int by) {
+    _at = (_at + by) % _records.length;
+    _emit(_load(playing: _state.playing));
   }
+
+  @override
+  Stream<MusicUpdate> get updates => Stream.multi((out) {
+    out.add(MusicUpdate(ConnectionStatus.connected, _state));
+    final sub = _out.stream.listen(out.add);
+    out.onCancel = sub.cancel;
+  });
 
   @override
   Future<void> requestAccess() async {}
@@ -57,11 +73,7 @@ class DemoConnection implements MusicConnection {
   @override
   Future<void> seek(Duration position) async => _set(position: position);
   @override
-  Future<void> next() async {
-    _side = (_side + 1) % _sides.length;
-    _emit(_load(playing: _state.playing));
-  }
-
+  Future<void> next() async => _change(1);
   @override
-  Future<void> previous() => next();
+  Future<void> previous() async => _change(-1);
 }

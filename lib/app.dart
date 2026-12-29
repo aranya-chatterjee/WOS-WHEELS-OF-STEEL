@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'deck/cover_finish.dart';
@@ -46,7 +47,7 @@ class _WheelsOfSteelState extends State<WheelsOfSteel> {
           colorScheme:
               ColorScheme.fromSeed(
                 seedColor: f.accent,
-                brightness: f.plinth.computeLuminance() > .3 ? Brightness.light : Brightness.dark,
+                brightness: f.ink.computeLuminance() < .5 ? Brightness.light : Brightness.dark,
               ).copyWith(
                 surface: f.plinth,
                 surfaceContainerLow: f.plinth,
@@ -269,7 +270,12 @@ class _Panel extends StatelessWidget {
         if (player.isDemo) ...[
           const SizedBox(height: 12),
           if (player.status == ConnectionStatus.unsupported)
-            const Text("This version can't connect to music on this device yet.", style: _body)
+            const Text(
+              kIsWeb
+                  ? 'Turn the record, move the needle, or swipe the label.'
+                  : "This version can't connect to music on this device yet.",
+              style: _body,
+            )
           else
             Center(
               child: TextButton(onPressed: player.useDevice, child: const Text('Leave demo')),
