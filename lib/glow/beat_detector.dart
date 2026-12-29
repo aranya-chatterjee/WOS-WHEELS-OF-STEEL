@@ -30,7 +30,7 @@ class BeatDetector {
   static const _dropRest = 8.0;
 
   double _time = 0, _peak = 1e-5, _before = 0, _usual = 0;
-  double _short = 0, _long = 0;
+  double _now = 0, _lately = 0, _overall = 0;
   double _lastHit = -1, _lastDrop = -_dropRest, _heard = 0;
 
   static double _ease(double from, double to, double seconds, double over) =>
@@ -46,16 +46,20 @@ class BeatDetector {
 
     final energy = s.bass + s.level;
     if (energy > 1e-5) _heard += s.seconds;
-    _short = _ease(_short, energy, s.seconds, .35);
-    final calm = _long;
-    _long = _ease(_long, energy, s.seconds, 3);
+    // A drop is a quiet passage, compared with the song so far, that ends at once.
+    _now = _ease(_now, energy, s.seconds, .05);
+    final wasQuiet = _lately < _overall * .8;
+    final jumped = _now > _lately * 1.6;
+    _lately = _ease(_lately, energy, s.seconds, 1);
+    // A plain average until there is enough song to look back on.
+    _overall = _ease(_overall, energy, s.seconds, _heard.clamp(.02, 8));
 
     final bar = .1 + _usual * 1.8;
     _usual = _ease(_usual, rise, s.seconds, 1.2);
     if (rise < bar || _time - _lastHit < shortestGap) return null;
     _lastHit = _time;
 
-    final drop = _heard > 4 && _short > calm * 1.7 && _time - _lastDrop > _dropRest;
+    final drop = _heard > 4 && wasQuiet && jumped && _time - _lastDrop > _dropRest;
     if (drop) _lastDrop = _time;
     return Hit((rise * 1.6).clamp(.4, 1.0), drop: drop);
   }
