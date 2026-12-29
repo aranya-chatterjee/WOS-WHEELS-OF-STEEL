@@ -27,17 +27,20 @@ void main() {
   // The light licks inwards unevenly, and drifts around the frame.
   float angle = atan(from.y, from.x);
   float lick = 0.6 * sin(angle * 3.0 + uTime * 0.8) + 0.4 * sin(angle * 5.0 - uTime * 1.3);
-  float reach = (12.0 + 34.0 * uBeat + 70.0 * uDrop) * (1.0 + 0.28 * lick);
-  float border = exp(-inset / reach) * (0.4 + 0.6 * max(uBeat, uDrop));
-  float rim = exp(-inset / 3.5) * max(uBeat, uDrop) * 0.7;
+  float reach = (14.0 + 56.0 * uBeat + 90.0 * uDrop) * (1.0 + 0.28 * lick);
+  float border = exp(-inset / reach) * (0.3 + 0.7 * max(uBeat, uDrop));
+  float rim = exp(-inset / 6.0) * max(uBeat, uDrop) * 0.85;
 
   // A softer bloom opening up behind the record.
   float span = min(uSize.x, uSize.y) * (0.42 + 0.16 * uBeat + 0.4 * uDrop);
-  float bloom = exp(-pow(length(p - uHeart) / span, 2.0)) * (0.32 * uBeat + 0.45 * uDrop);
+  float bloom = exp(-pow(length(p - uHeart) / span, 2.0)) * (0.42 * uBeat + 0.5 * uDrop);
 
   float blend = 0.5 + 0.5 * sin(angle * 2.0 + uTime * 0.6);
   vec3 color = mix(uFirst, uSecond, blend);
   color = mix(color, vec3(1.0), clamp(rim, 0.0, 0.8));
   float alpha = clamp(border + rim + bloom, 0.0, 0.95) * uPresence;
-  fragColor = vec4(color * alpha, alpha);
+
+  // The edges dim between beats, so the light has something to break through.
+  float gloom = 0.34 * exp(-inset / 42.0) * (1.0 - max(uBeat, uDrop)) * uPresence;
+  fragColor = vec4(color * alpha, alpha + gloom * (1.0 - alpha));
 }
