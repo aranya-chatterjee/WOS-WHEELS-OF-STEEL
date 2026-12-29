@@ -13,7 +13,11 @@ To move to a newer test version, uninstall this one first.
 
 Download **wheels-of-steel-windows.zip** below, unzip it and open `wheels_of_steel.exe`. If Windows warns you, choose **More info**, then **Run anyway**.
 
-macOS and iPhone can't connect to music yet.
+## Mac
+
+If **wheels-of-steel-macos.zip** is listed below, unzip it and open the app. If macOS blocks it, go to **System Settings > Privacy & Security** and choose **Open Anyway**. It only runs the demo for now.
+
+There is no iPhone download.
 
 **The beat glow is bright, pulsing light.** It is limited to three flashes a second. You can turn it off under the palette icon.
 

@@ -34,7 +34,9 @@ jobs:
         include:
           - { name: android, os: ubuntu-latest, args: "apk --release", output: wheels-of-steel-android.apk }
           - { name: windows, os: windows-latest, args: "windows --release", output: wheels-of-steel-windows.zip }
-          - { name: macos, os: macos-latest, args: "macos --release", output: wheels-of-steel-macos.zip }
+          # Intel, because GitHub often runs out of the newer Macs. The app still
+          # works on both kinds.
+          - { name: macos, os: macos-15-intel, args: "macos --release", output: wheels-of-steel-macos.zip }
           - { name: ios, os: macos-latest, args: "ios --release --no-codesign", output: "" }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}

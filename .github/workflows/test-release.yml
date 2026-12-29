@@ -1,9 +1,11 @@
 name: Test release
 
 # Run by hand from the Actions tab. Publishes the Android and Windows builds of
-# the chosen branch as a pre-release named test-1, test-2 and so on, once their
-# tests have passed. It reuses the files from the Build workflow, and doesn't
-# wait for macOS and iOS.
+# the chosen branch as "Early test 1", 2 and so on, once their tests have passed.
+# macOS is included if it built. The files come from the Build workflow.
+#
+# These are not marked as pre-releases, because GitHub leaves those out of the
+# "latest" links that the README uses.
 on:
   workflow_dispatch:
 
@@ -26,7 +28,8 @@ jobs:
             run=$(gh api "repos/$GH_REPO/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty')
             if [ -n "$run" ]; then
               jobs=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "test" or .name == "android" or .name == "windows") | .conclusion // "waiting"')
-              [ "$(grep -c '^success$' <<< "$jobs")" = 3 ] && break
+              mac=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "macos") | .status')
+              [ "$(grep -c '^success$' <<< "$jobs")" = 3 ] && [ "$mac" = completed ] && break
               if grep -qE 'failure|cancelled|timed_out|skipped' <<< "$jobs"; then
                 echo "::error::The builds for this commit did not pass."; exit 1
               fi
@@ -36,8 +39,9 @@ jobs:
           echo "RUN=$run" >> "$GITHUB_ENV"
       - name: Fetch them
         run: |
-          for name in android windows; do
+          for name in android windows macos; do
             id=$(gh api "repos/$GH_REPO/actions/runs/$RUN/artifacts" --jq ".artifacts[] | select(.name == \"wheels-of-steel-$name\") | .id")
+            [ -n "$id" ] || { echo "::warning::No $name build to publish."; continue; }
             gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.zip"
             unzip -q "$name.zip" -d files
           done
@@ -46,5 +50,5 @@ jobs:
         run: |
           last=$(gh release list --limit 200 --json tagName --jq '[.[].tagName | select(test("^test-[0-9]+$")) | ltrimstr("test-") | tonumber] | max // 0')
           tag="test-$((last + 1))"
-          gh release create "$tag" files/* --prerelease --target "$GITHUB_SHA" \
+          gh release create "$tag" files/* --latest --target "$GITHUB_SHA" \
             --title "Early test $((last + 1))" --notes-file .github/test-release-notes.md

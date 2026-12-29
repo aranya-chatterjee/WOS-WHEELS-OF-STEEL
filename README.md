@@ -4,6 +4,19 @@
 
 ![Four decks, each coloured by its album cover](docs/screenshots.jpg)
 
+## Download
+
+| | | |
+|---|---|---|
+| **Android** | **[Download the APK](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-android.apk)** | Connects to your music |
+| **Windows** | **[Download the zip](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-windows.zip)** | Connects to your music |
+| **macOS** | **[Download the zip](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-macos.zip)** | Demo only for now |
+| **iPhone and iPad** | [Build it yourself](#build-it) | Demo only for now |
+
+These always point to the newest version. If a link says "Not Found", that version hasn't been published yet: see [all releases](../../releases). Then follow the [install steps](#install).
+
+## What it does
+
 Play a song in your usual music app and it lands on the deck, pulled out of its album sleeve, with the whole screen lit by the cover.
 
 - **Turn the record** to move through the song
@@ -29,7 +42,7 @@ macOS and iOS run in demo mode for now. On Android and Windows, most other playe
 
 ## Install
 
-Downloads will be on the [Releases](../../releases) page. The apps aren't registered with Apple or Microsoft, so your system may warn you the first time.
+Get the app from [Download](#download) first. It isn't registered with Apple or Microsoft, so your system may warn you the first time.
 
 **Android:** open the APK and allow the install. In the app, tap **Allow access** and switch on Wheels of Steel. If the switch is greyed out, open the app's page in Android Settings, tap the corner menu and choose **Allow restricted settings**.
 
