@@ -238,6 +238,10 @@ void main() {
       final f = finishFromPixels(solid(c >> 16 & 255, c >> 8 & 255, c & 255));
       expect(contrast(f.plinth, f.ink), greaterThan(4.5), reason: 'hue $h');
     }
+    // The deck follows the mood too: dark covers give dark decks.
+    final night = finishFromPixels(solid(10, 12, 50));
+    expect(night.plinth.computeLuminance(), lessThan(.1));
+    expect(contrast(night.plinth, night.ink), greaterThan(4.5));
     expect(finishFromPixels(solid(90, 90, 90)).id, 'cover');
     expect(finishFromPixels(Uint8List(0)).id, 'cover');
   });

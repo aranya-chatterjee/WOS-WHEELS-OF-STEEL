@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/animation.dart';
 import 'package:flutter/rendering.dart';
 
 import 'deck_geometry.dart';
@@ -31,8 +32,8 @@ class DeckPainter extends CustomPainter {
   /// Strobe lamp is on while music plays.
   final bool lit;
 
-  /// Record change: 0 at rest, up to 1 as one record leaves, then -1 back to 0
-  /// as the next one lands.
+  /// Record change: 0 at rest, up to 1 as one album leaves, then -1 back to 0
+  /// as the next arrives and its record slides out.
   final ValueGetter<double> swap;
   final ui.Image? art;
 
@@ -42,51 +43,36 @@ class DeckPainter extends CustomPainter {
     final c = g.center, r = g.record;
     final plinth = style.finish.plinth, vinyl = style.vinyl.color;
 
-    canvas.drawCircle(
-      c + Offset(0, r * .03),
-      g.platter * 1.005,
-      Paint()
-        ..color = _black.withValues(alpha: .38)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .05),
-    );
-    canvas.drawCircle(
-      c,
-      g.platter,
-      Paint()
-        ..shader = ui.Gradient.linear(c - Offset(0, g.platter), c + Offset(0, g.platter), const [
-          Color(0xFFE3E7E9),
-          Color(0xFF7F878B),
-        ]),
-    );
+    // How far the record sits from its place: 0 out on the deck, 1 back inside
+    // the sleeve. Beyond that, sleeve and record travel together.
+    final move = swap();
+    final away = move > 0 ? move : -move;
+    final inside = Curves.easeInOut.transform((away * 2).clamp(0.0, 1.0));
+    final travel = (away * 2 - 1).clamp(0.0, 1.0);
+    final carry = Offset(size.width * 1.5 * travel * (move > 0 ? -1 : 1), 0);
 
     canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.rotate(rotation());
-
-    // Strobe dots around the rim, as on a DJ deck.
-    final dot = Paint()..color = const Color(0xFF2A2F31);
-    for (var i = 0; i < 90; i++) {
-      canvas.drawCircle(Offset.fromDirection(i * math.pi / 45, g.platter * .97), r * .0085, dot);
-    }
-
+    canvas.translate(carry.dx, carry.dy);
+    _sleeve(canvas, g);
     canvas.restore();
 
-    // Stickers sit on the plinth, tucked around the platter.
     final accent = style.finish.accent;
     void stick(double x, double y, double size, double tilt, Color fill) =>
         paintSticker(canvas, style.stickers, c + Offset(x, y) * r, r * size, tilt, fill);
-    stick(-.86, -.98, .34, -.3, accent);
     stick(1.02, .86, .4, .25, accent);
     stick(.72, 1.04, .22, -.35, _mix(accent, _white, .55));
 
+    final at = Offset.lerp(c, g.sleeveCenter, inside)! + carry;
     canvas.save();
-    final away = swap();
-    // Records leave to the left and arrive from above, scaling as if handled.
-    canvas.translate(
-      c.dx - (away > 0 ? size.width * 1.2 * away : 0),
-      c.dy + (away < 0 ? size.height * 1.1 * away : 0),
+    canvas.translate(at.dx, at.dy);
+    canvas.scale(1 - inside * .04);
+    canvas.drawCircle(
+      Offset(0, r * .04),
+      r,
+      Paint()
+        ..color = _black.withValues(alpha: .45)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .06),
     );
-    canvas.scale(1 + away.abs() * .12);
     canvas.save();
     canvas.rotate(rotation());
     paintVinyl(canvas, r, style.vinyl);
@@ -140,6 +126,70 @@ class DeckPainter extends CustomPainter {
     }
   }
 
+  /// The album cover as a cardboard sleeve, lying behind the record.
+  void _sleeve(Canvas canvas, DeckGeometry g) {
+    final side = g.sleeveSide, r = g.record;
+    canvas.save();
+    canvas.translate(g.sleeveCenter.dx, g.sleeveCenter.dy);
+    canvas.rotate(-.035);
+    final rect = Rect.fromCenter(center: Offset.zero, width: side, height: side);
+    final card = RRect.fromRectAndRadius(rect, Radius.circular(r * .025));
+    canvas.drawRRect(
+      card.shift(Offset(0, r * .05)),
+      Paint()
+        ..color = _black.withValues(alpha: .4)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * .08),
+    );
+    canvas.clipRRect(card);
+    final image = art;
+    if (image != null) {
+      _drawCover(canvas, image, rect);
+    } else {
+      final accent = style.finish.accent;
+      canvas.drawRect(rect, Paint()..color = accent);
+      final ring = Paint()
+        ..color = _mix(accent, _white, .35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = side * .035;
+      for (var i = 1; i < 10; i++) {
+        canvas.drawCircle(rect.topLeft, side * .13 * i, ring);
+      }
+    }
+    // Worn cardboard edge and a soft fall of light.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          rect.topLeft,
+          rect.bottomRight,
+          [
+            _white.withValues(alpha: .16),
+            _white.withValues(alpha: 0),
+            _black.withValues(alpha: .22),
+          ],
+          const [0, .45, 1],
+        ),
+    );
+    canvas.drawRRect(
+      card,
+      Paint()
+        ..color = _white.withValues(alpha: .35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * .012,
+    );
+    canvas.restore();
+  }
+
+  void _drawCover(Canvas canvas, ui.Image image, Rect into) {
+    final side = math.min(image.width, image.height).toDouble();
+    canvas.drawImageRect(
+      image,
+      Rect.fromCenter(center: Offset(image.width / 2, image.height / 2), width: side, height: side),
+      into,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  }
+
   void _label(Canvas canvas, double r) {
     final rect = Rect.fromCircle(center: Offset.zero, radius: r);
     final image = art;
@@ -153,15 +203,9 @@ class DeckPainter extends CustomPainter {
       canvas.drawArc(rect.deflate(r * .42), -.9, 1.8, false, line);
       return;
     }
-    final side = math.min(image.width, image.height).toDouble();
     canvas.save();
     canvas.clipPath(Path()..addOval(rect));
-    canvas.drawImageRect(
-      image,
-      Rect.fromCenter(center: Offset(image.width / 2, image.height / 2), width: side, height: side),
-      rect,
-      Paint()..filterQuality = FilterQuality.medium,
-    );
+    _drawCover(canvas, image, rect);
     canvas.restore();
   }
 

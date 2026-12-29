@@ -70,6 +70,10 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
   Uint8List? _artBytes;
   ui.Image? _art;
 
+  /// Artwork for the next record, held back until the old one is out of sight.
+  ui.Image? _nextArt;
+  bool _artWaiting = false;
+
   Player get _player => widget.player;
   bool get _playing => _player.track?.playing ?? false;
 
@@ -96,6 +100,7 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
     _ticker.dispose();
     _frame.dispose();
     _art?.dispose();
+    _nextArt?.dispose();
     super.dispose();
   }
 
@@ -128,8 +133,20 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
       image?.dispose();
       return;
     }
+    _nextArt?.dispose();
+    _nextArt = image;
+    _artWaiting = true;
+    if (_swapTime == null || _swapTime! >= _swapMiddle) _showNextArt();
+  }
+
+  void _showNextArt() {
+    if (!_artWaiting) return;
+    _artWaiting = false;
     final old = _art;
-    setState(() => _art = image);
+    setState(() {
+      _art = _nextArt;
+      _nextArt = null;
+    });
     // The painter may still hold the old image until the next frame is drawn.
     WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
   }
@@ -161,7 +178,8 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
     if (_grab != _Grab.record) _rotation = (_rotation + _speed * dt) % (2 * math.pi);
 
     if (_swapTime != null) {
-      _swapTime = _swapTime! + dt / .75;
+      _swapTime = _swapTime! + dt / 1.3;
+      if (_swapTime! >= _swapMiddle || still) _showNextArt();
       if (_swapTime! >= 1 || still) _swapTime = null;
     }
 
@@ -178,11 +196,13 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
     }
   }
 
+  static const _swapMiddle = .42;
+
   double get _swap {
     final t = _swapTime;
     if (t == null) return 0;
-    if (t < .4) return Curves.easeInCubic.transform(t / .4);
-    return Curves.easeOutBack.transform((t - .4) / .6) - 1;
+    if (t < _swapMiddle) return Curves.easeIn.transform(t / _swapMiddle);
+    return Curves.easeOutCubic.transform((t - _swapMiddle) / (1 - _swapMiddle)) - 1;
   }
 
   bool get _lifted => _grab == _Grab.arm || !_playing;
@@ -319,7 +339,7 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
       child: LayoutBuilder(
         builder: (context, box) {
           final next = DeckGeometry(box.biggest);
-          if (next.platter != _geometry.platter) {
+          if (next.record != _geometry.record || next.center != _geometry.center) {
             _geometry = next;
             if (_grab == _Grab.none) _arm = _armTarget;
           }

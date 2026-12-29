@@ -6,14 +6,58 @@ import 'deck_style.dart';
 
 /// The deck's top plate, which fills the whole screen.
 class PlinthPainter extends CustomPainter {
-  const PlinthPainter(this.color, this.pattern);
+  const PlinthPainter(this.color, this.pattern, {this.ambience});
   final Color color;
   final PlinthPattern pattern;
+
+  /// A blurred album cover to glow through instead of the pattern.
+  final ui.Image? ambience;
 
   @override
   void paint(Canvas canvas, Size size) {
     final all = Offset.zero & size;
     canvas.drawRect(all, Paint()..color = color);
+    final glow = ambience;
+    if (glow != null) {
+      final cover = applyBoxFit(
+        BoxFit.cover,
+        Size(glow.width.toDouble(), glow.height.toDouble()),
+        size,
+      ).source;
+      canvas.drawImageRect(
+        glow,
+        Alignment.center.inscribe(
+          cover,
+          Rect.fromLTWH(0, 0, glow.width.toDouble(), glow.height.toDouble()),
+        ),
+        all,
+        Paint()..filterQuality = FilterQuality.high,
+      );
+      // Settle towards the deck colour where the words are: the bottom of a
+      // tall screen, the right of a wide one, and along the top bar.
+      final wide = size.width > size.height;
+      canvas.drawRect(
+        all,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset.zero,
+            wide ? Offset(size.width, 0) : Offset(0, size.height),
+            [
+              for (final a in [.2, .3, .9, .94]) color.withValues(alpha: a),
+            ],
+            [0, .3, wide ? .62 : .68, 1],
+          ),
+      );
+      canvas.drawRect(
+        all,
+        Paint()
+          ..shader = ui.Gradient.linear(Offset.zero, const Offset(0, 130), [
+            color.withValues(alpha: .85),
+            color.withValues(alpha: 0),
+          ]),
+      );
+      return;
+    }
     const white = Color(0xFFFFFFFF), black = Color(0xFF000000);
     switch (pattern) {
       case PlinthPattern.plain:
@@ -70,5 +114,6 @@ class PlinthPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(PlinthPainter old) => old.color != color || old.pattern != pattern;
+  bool shouldRepaint(PlinthPainter old) =>
+      old.color != color || old.pattern != pattern || old.ambience != ambience;
 }

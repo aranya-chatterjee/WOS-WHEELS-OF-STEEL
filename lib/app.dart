@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,7 +37,8 @@ class _WheelsOfSteelState extends State<WheelsOfSteel> {
     listenable: Listenable.merge([widget.style, _cover]),
     builder: (context, _) {
       final chosen = widget.style.value;
-      final f = chosen.finish.id == coverFinish.id ? _cover.value ?? chosen.finish : chosen.finish;
+      final mood = chosen.finish.id == coverFinish.id ? _cover.value : null;
+      final f = mood?.finish ?? chosen.finish;
       return MaterialApp(
         title: 'Wheels of Steel',
         debugShowCheckedModeBanner: false,
@@ -61,6 +63,7 @@ class _WheelsOfSteelState extends State<WheelsOfSteel> {
           player: widget.player,
           store: widget.style,
           style: chosen.copyWith(finish: f),
+          glow: mood?.glow,
         ),
       );
     },
@@ -68,12 +71,21 @@ class _WheelsOfSteelState extends State<WheelsOfSteel> {
 }
 
 class DeckScreen extends StatefulWidget {
-  const DeckScreen({super.key, required this.player, required this.store, required this.style});
+  const DeckScreen({
+    super.key,
+    required this.player,
+    required this.store,
+    required this.style,
+    this.glow,
+  });
   final Player player;
   final StyleStore store;
 
   /// What to draw, with any cover colours already applied.
   final DeckStyle style;
+
+  /// Blurred cover for the background, when the deck matches the cover.
+  final ui.Image? glow;
 
   @override
   State<DeckScreen> createState() => _DeckScreenState();
@@ -116,61 +128,78 @@ class _DeckScreenState extends State<DeckScreen> {
       listenable: widget.player,
       builder: (context, _) => _Panel(player: widget.player, preview: _preview),
     );
+    final finish = widget.style.finish;
     return Scaffold(
-      body: CustomPaint(
-        painter: PlinthPainter(Theme.of(context).colorScheme.surface, widget.style.finish.pattern),
-        child: SafeArea(
-          child: Column(
-            children: [
-              _TopBar(player: widget.player, onStyle: () => showStyleSheet(context, widget.store)),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    if (box.maxWidth > box.maxHeight * 1.15) {
-                      return Row(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 900),
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            child: RepaintBoundary(
+              key: ValueKey(widget.glow ?? widget.style.finish.id),
+              child: CustomPaint(
+                painter: PlinthPainter(finish.plinth, finish.pattern, ambience: widget.glow),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                _TopBar(
+                  player: widget.player,
+                  onStyle: () => showStyleSheet(context, widget.store),
+                ),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      if (box.maxWidth > box.maxHeight * 1.15) {
+                        return Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Padding(padding: const EdgeInsets.all(12), child: deck),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Center(
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.fromLTRB(8, 8, 28, 8),
+                                  child: panel,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+                      return Column(
                         children: [
                           Expanded(
-                            flex: 3,
-                            child: Padding(padding: const EdgeInsets.all(12), child: deck),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: deck,
+                            ),
                           ),
-                          Expanded(
-                            flex: 2,
-                            child: Center(
-                              child: SingleChildScrollView(
-                                padding: const EdgeInsets.fromLTRB(8, 8, 28, 8),
-                                child: panel,
-                              ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: box.maxHeight * .55,
+                              maxWidth: 520,
+                            ),
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+                              child: panel,
                             ),
                           ),
                         ],
                       );
-                    }
-                    return Column(
-                      children: [
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: deck,
-                          ),
-                        ),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: box.maxHeight * .55,
-                            maxWidth: 520,
-                          ),
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
-                            child: panel,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

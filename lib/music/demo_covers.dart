@@ -59,10 +59,10 @@ void _laundry(Canvas c) {
   );
 }
 
-/// Rings of water seen from above.
+/// A jellyfish glowing in the dark, seen from above.
 void _jelly(Canvas c) {
-  c.drawPaint(_fill(0xFF1646E8));
-  const colors = [0xFF2E7BFF, 0xFF6FE3FF, 0xFF1646E8, 0xFFFFFFFF, 0xFF2E7BFF];
+  c.drawPaint(_fill(0xFF080A2B));
+  const colors = [0xFF1B1F6B, 0xFF4B3BD6, 0xFF080A2B, 0xFF7FE9FF, 0xFF1B1F6B];
   for (var ring = 0; ring < colors.length; ring++) {
     final path = Path(), size = 180.0 - ring * 34;
     for (var i = 0; i <= 120; i++) {

@@ -142,6 +142,7 @@ struct Player {
   // Last known details, refreshed only when the app says they changed.
   std::wstring title, artist, album;
   std::shared_ptr<const std::vector<uint8_t>> art;
+  int art_retries = 0;
   bool playing = false;
 };
 
@@ -244,7 +245,7 @@ class SystemMedia::Worker {
     }
   }
 
-  static void Refresh(Player& player) {
+  void Refresh(Player& player) {
     try {
       const auto status = player.session.GetPlaybackInfo().PlaybackStatus();
       // Apps report "changing" between songs; don't lift the needle for that.
@@ -263,6 +264,16 @@ class SystemMedia::Worker {
         player.artist.resize(dash);
       }
       player.art = ReadArt(media);
+      // Covers can turn up a moment after the title, without another event.
+      if (player.art) {
+        player.art_retries = 0;
+      } else if (player.art_retries < 3) {
+        ++player.art_retries;
+        *player.media_changed = true;
+        recheck_ = std::chrono::steady_clock::now() + 1500ms;
+      } else {
+        player.art_retries = 0;
+      }
     } catch (winrt::hresult_error const&) {
       // Keep what we had; the app tells us when it has something new.
     }

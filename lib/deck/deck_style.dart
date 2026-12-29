@@ -144,44 +144,46 @@ double contrast(Color a, Color b) {
   return (math.max(x, y) + .05) / (math.min(x, y) + .05);
 }
 
-/// Picks the cover's most vivid colour family and turns it into a deck.
-/// [rgba] is raw pixel data. Grey covers give a pale deck with a hot accent.
+/// Turns a cover into a deck that shares its mood: the leading colour, how
+/// strong it is, and whether the cover is bright or dark.
+/// [rgba] is raw pixel data.
 DeckFinish finishFromPixels(Uint8List rgba) {
   const bins = 24;
   final weight = List.filled(bins, 0.0), hue = List.filled(bins, 0.0);
-  var vivid = 0.0, pixels = 0;
+  var vivid = 0.0, light = 0.0, pixels = 0;
   for (var i = 0; i + 3 < rgba.length; i += 4) {
-    final c = HSVColor.fromColor(Color.fromARGB(255, rgba[i], rgba[i + 1], rgba[i + 2]));
+    final color = Color.fromARGB(255, rgba[i], rgba[i + 1], rgba[i + 2]);
+    final c = HSVColor.fromColor(color);
     final w = c.saturation * c.value;
     final b = (c.hue / 360 * bins).floor() % bins;
     weight[b] += w * w;
     hue[b] += w * w * c.hue;
     vivid += w;
+    light += color.computeLuminance();
     pixels++;
   }
-  if (pixels == 0 || vivid / pixels < .06) {
-    return const DeckFinish(
-      'cover',
-      'Match cover',
-      Color(0xFFE4E1EA),
-      _dark,
-      Color(0xFFFF3D8B),
-      PlinthPattern.halftone,
-    );
-  }
+  if (pixels == 0) return coverFinish;
+  vivid /= pixels;
+  light /= pixels;
+  final dark = light < .14;
+  final grey = vivid < .06;
   var best = 0;
   for (var b = 1; b < bins; b++) {
     if (weight[b] > weight[best]) best = b;
   }
-  final h = hue[best] / weight[best];
-  // Lighten stubborn blues and purples until dark or light text reads well.
-  var lightness = .62;
-  late Color plinth, ink;
+  final h = grey ? 300.0 : hue[best] / weight[best];
+  final strength = grey ? .06 : (.3 + vivid * .75).clamp(.3, .9);
+
+  // Step away from mid tones until the text reads well.
+  final ink = dark ? _light : _dark;
+  var lightness = dark ? .24 : .62;
+  late Color plinth;
   do {
-    plinth = HSLColor.fromAHSL(1, h, .88, lightness).toColor();
-    ink = contrast(plinth, _dark) >= contrast(plinth, _light) ? _dark : _light;
-    lightness += .02;
-  } while (contrast(plinth, ink) < 5 && lightness < .9);
-  final accent = HSLColor.fromAHSL(1, (h + 165) % 360, .95, .55).toColor();
+    plinth = HSLColor.fromAHSL(1, h, strength, lightness).toColor();
+    lightness += dark ? -.02 : .02;
+  } while (contrast(plinth, ink) < 6.5 && lightness > .06 && lightness < .92);
+  final accent = grey
+      ? const Color(0xFFFF3D8B)
+      : HSLColor.fromAHSL(1, (h + 165) % 360, .95, dark ? .65 : .55).toColor();
   return DeckFinish('cover', 'Match cover', plinth, ink, accent, PlinthPattern.halftone);
 }

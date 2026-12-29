@@ -4,19 +4,39 @@ import 'dart:ui';
 /// Where everything sits on the deck, and how the tonearm maps to the song.
 /// The arm swings on a real pivot, so the needle tracks an arc over the groove.
 class DeckGeometry {
-  DeckGeometry(Size size)
-    : platter = math.min(size.width / 2.42, size.height / 2.12),
-      center = Offset.zero {
-    center = Offset(size.width / 2 - platter * .13, size.height / 2);
+  /// The record is pulled down out of its sleeve in tall spaces and sideways in
+  /// wide ones, whichever leaves room for the bigger record.
+  factory DeckGeometry(Size size) {
+    final down = math.min(size.width / 2.62, size.height / 2.78);
+    final across = math.min(size.width / 2.95, size.height / 2.2);
+    final middle = size.center(Offset.zero);
+    return down >= across
+        ? DeckGeometry._(
+            down,
+            middle + Offset(-down * .06, down * .29),
+            const Offset(-.1, -_pulled),
+          )
+        : DeckGeometry._(
+            across,
+            middle + Offset(across * .17, across * .02),
+            const Offset(-_pulled, -.03),
+          );
   }
 
-  /// Radius of the metal platter; the record is slightly smaller.
-  final double platter;
-  Offset center;
+  DeckGeometry._(this.record, this.center, this._sleeve);
+
+  static const _pulled = .55;
+
+  /// Radius of the record.
+  final double record;
+  final Offset center;
+  final Offset _sleeve;
+
+  Offset get sleeveCenter => center + _sleeve * record;
+  double get sleeveSide => record * 2.06;
 
   static const lead = .93, runout = .44, restRadius = 1.17, _armLength = 1.3;
 
-  double get record => platter * .94;
   double get label => record * .36;
   Offset get pivot => center + Offset(record * 1.06, -record * .84);
   double get armLength => record * _armLength;
