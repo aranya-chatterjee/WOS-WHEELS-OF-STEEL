@@ -7,7 +7,7 @@ import 'package:wheels_of_steel/deck/deck_geometry.dart';
 import 'package:wheels_of_steel/deck/deck_style.dart';
 import 'package:wheels_of_steel/deck/turntable.dart';
 import 'package:wheels_of_steel/format.dart';
-import 'package:wheels_of_steel/music/android_connection.dart';
+import 'package:wheels_of_steel/music/system_connection.dart';
 import 'package:wheels_of_steel/music/demo_connection.dart';
 import 'package:wheels_of_steel/music/music_connection.dart';
 import 'package:wheels_of_steel/music/now_playing.dart';
@@ -112,13 +112,13 @@ void main() {
     }
   });
 
-  test('Android updates are read, including missing fields', () {
+  test('system updates are read, including missing fields', () {
     expect(
-      AndroidConnection.parseUpdate({'access': false}, start).status,
+      SystemConnection.parseUpdate({'access': false}, start).status,
       ConnectionStatus.needsAccess,
     );
-    expect(AndroidConnection.parseUpdate({'access': true}, start).nowPlaying, isNull);
-    final t = AndroidConnection.parseUpdate({
+    expect(SystemConnection.parseUpdate({'access': true}, start).nowPlaying, isNull);
+    final t = SystemConnection.parseUpdate({
       'access': true,
       'track': {'title': 'A', 'position': 1500, 'duration': -1, 'playing': true},
     }, start).nowPlaying!;

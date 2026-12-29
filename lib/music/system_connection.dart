@@ -3,9 +3,10 @@ import 'package:flutter/services.dart';
 import 'music_connection.dart';
 import 'now_playing.dart';
 
-/// Reads and controls whichever app is playing, through Android's media
-/// sessions. Spotify, Apple Music and YouTube Music all publish one.
-class AndroidConnection implements MusicConnection {
+/// Reads and controls whichever app is playing, using the operating system's
+/// own media service. The native half lives in `MediaBridge.kt` on Android and
+/// `system_media.cpp` on Windows; both speak the same small protocol.
+class SystemConnection implements MusicConnection {
   static const _events = EventChannel('wheels_of_steel/now_playing');
   static const _commands = MethodChannel('wheels_of_steel/commands');
 
@@ -56,7 +57,7 @@ class AndroidConnection implements MusicConnection {
   @override
   Future<void> seek(Duration position) => _commands.invokeMethod('seek', position.inMilliseconds);
 
-  /// Keeps the home-screen widget looking like the user's deck.
+  /// Android only. Keeps the home-screen widget looking like the user's deck.
   static Future<void> setWidgetStyle({required int plinth, required int vinyl, required int ink}) =>
       _commands.invokeMethod('setWidgetStyle', {'plinth': plinth, 'vinyl': vinyl, 'ink': ink});
 }

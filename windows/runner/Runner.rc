@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "app.wheelsofsteel" "\0"
-            VALUE "FileDescription", "wheels_of_steel" "\0"
+            VALUE "FileDescription", "Wheels of Steel" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "wheels_of_steel" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 app.wheelsofsteel. All rights reserved." "\0"
             VALUE "OriginalFilename", "wheels_of_steel.exe" "\0"
-            VALUE "ProductName", "wheels_of_steel" "\0"
+            VALUE "ProductName", "Wheels of Steel" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
