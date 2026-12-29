@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">See and control what\'s playing on your deck</string>
+    <string name="widget_nothing_playing">Nothing playing</string>
+    <string name="widget_start_song">Start a song in your music app</string>
+    <string name="widget_not_connected">Not connected</string>
+    <string name="widget_tap_to_connect">Tap to connect your music</string>
+    <string name="widget_untitled">Untitled track</string>
+    <string name="widget_play">Play</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_next">Next track</string>
+    <string name="widget_previous">Previous track</string>
+</resources>
