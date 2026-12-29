@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "system_beat.h"
 #include "system_media.h"
 #include "win32_window.h"
 
@@ -50,6 +51,16 @@ class FlutterWindow : public Win32Window {
   std::vector<std::pair<std::shared_ptr<MethodResult>, bool>> finished_;
 
   std::unique_ptr<SystemMedia> media_;
+
+  // The beat glow. |beat_| only exists while the Dart side is listening.
+  void StartBeat();
+  void DeliverBeats();
+
+  std::unique_ptr<flutter::EventChannel<flutter::EncodableValue>> beat_events_;
+  std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> beat_sink_;
+  std::mutex beat_mutex_;  // Guards |beats_|.
+  std::vector<BeatSample> beats_;
+  std::unique_ptr<SystemBeat> beat_;
 
   // The project to run.
   flutter::DartProject project_;

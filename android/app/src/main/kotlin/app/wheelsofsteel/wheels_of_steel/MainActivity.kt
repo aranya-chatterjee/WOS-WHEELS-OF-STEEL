@@ -1,7 +1,9 @@
 package app.wheelsofsteel.wheels_of_steel
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -10,6 +12,9 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val beatMeter = BeatMeter()
+    private var soundAnswer: MethodChannel.Result? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
@@ -24,11 +29,22 @@ class MainActivity : FlutterActivity() {
                     MediaBridge.onChange = null
                 }
             })
+        EventChannel(messenger, "wheels_of_steel/beat").setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    if (!canHear() || !beatMeter.start { events.success(it) }) {
+                        events.error("unavailable", "This device can't measure the music.", null)
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) = beatMeter.stop()
+            })
         MethodChannel(messenger, "wheels_of_steel/commands").setMethodCallHandler(::onCommand)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         MediaBridge.onChange = null
+        beatMeter.stop()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -36,6 +52,27 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         MediaBridge.start(applicationContext)
+    }
+
+    private fun canHear() =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestSound(result: MethodChannel.Result) {
+        if (canHear()) return result.success(true)
+        soundAnswer?.success(false)
+        soundAnswer = result
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), SOUND_REQUEST)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code != SOUND_REQUEST) return
+        soundAnswer?.success(canHear())
+        soundAnswer = null
+    }
+
+    private companion object {
+        const val SOUND_REQUEST = 7
     }
 
     private fun onCommand(call: MethodCall, result: MethodChannel.Result) {
@@ -46,6 +83,7 @@ class MainActivity : FlutterActivity() {
             } catch (e: ActivityNotFoundException) {
                 result.error("no_settings", "This device has no notification access screen.", null)
             }
+            "requestSound" -> requestSound(result)
             "setWidgetStyle" -> {
                 TurntableWidget.saveStyle(
                     this,

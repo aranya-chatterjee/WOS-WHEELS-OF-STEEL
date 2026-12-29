@@ -9,6 +9,7 @@ Play a song in your usual music app and it lands on the deck, pulled out of its 
 - **Turn the record** to move through the song
 - **Lift the needle** to pause, and drop it to play from there
 - **Swipe the label** to change track
+- **Watch it glow** in the cover's colours, on the beat of the music
 - **Make it yours** with nine decks, ten vinyl pressings and stickers
 
 Wheels of Steel shows and controls music that is already playing in another app. It doesn't stream or download music.
@@ -43,6 +44,8 @@ Downloads will be on the [Releases](../../releases) page. The apps aren't regist
 There are no accounts, analytics or servers, and nothing about your listening leaves your device.
 
 Android only lets an app see what's playing if it has "notification access". Wheels of Steel asks for it for that reason alone and has no code that reads notifications. See [`MediaAccessService.kt`](android/app/src/main/kotlin/app/wheelsofsteel/wheels_of_steel/MediaAccessService.kt).
+
+The glow can follow the beat of whatever is playing. To do that the app measures how loud the device's own output is, many times a second, and keeps nothing. On Android this needs the "record audio" permission, which the app only asks for if you turn it on. It never opens the microphone. The glow never flashes more than three times a second, and stays still if your device is set to reduce motion.
 
 ## Build it
 

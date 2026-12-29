@@ -11,9 +11,11 @@ Try the app with real music on a real device and open an issue saying what worke
 | Where | What |
 |---|---|
 | `lib/deck/` | The turntable: geometry, gestures, painting and styles |
+| `lib/glow/`, `shaders/` | The light around the screen, and finding the beat |
 | `lib/music/` | What is playing, and the connections that report it |
 | `android/.../MediaBridge.kt` | Android's media sessions |
 | `windows/runner/system_media.cpp` | Windows' media sessions |
+| `BeatMeter.kt`, `system_beat.cpp` | Measuring how loud the device's output is |
 | `windows/media_test/` | Checks the Windows connection against a stand-in player |
 
 The turntable only talks to the `MusicConnection` interface in `lib/music/music_connection.dart`. Supporting a new platform means writing one of those, not touching the deck.

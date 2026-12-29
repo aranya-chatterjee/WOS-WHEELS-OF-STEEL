@@ -3,10 +3,12 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
-import 'music/system_connection.dart';
+import 'deck/deck_style.dart';
+import 'glow/beat_feed.dart';
 import 'music/demo_connection.dart';
 import 'music/demo_covers.dart';
 import 'music/player.dart';
+import 'music/system_connection.dart';
 import 'style_store.dart';
 
 Future<void> main() async {
@@ -15,6 +17,8 @@ Future<void> main() async {
   final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final style = StyleStore(
     await SharedPreferences.getInstance(),
+    // Android has to ask before it can hear the music, so it starts calm.
+    defaultGlow: android ? GlowMode.calm : GlowMode.beat,
     onChanged: android
         ? (s) => SystemConnection.setWidgetStyle(
             plinth: s.finish.plinth.toARGB32(),
@@ -30,5 +34,7 @@ Future<void> main() async {
     device: android || windows ? SystemConnection() : null,
   );
   if (kIsWeb) player.play(); // The web version is a showcase, so start spinning.
-  runApp(WheelsOfSteel(player: player, style: style));
+  runApp(
+    WheelsOfSteel(player: player, style: style, beats: android || windows ? SystemBeats() : null),
+  );
 }

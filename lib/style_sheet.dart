@@ -3,58 +3,70 @@ import 'package:material_ui/material_ui.dart';
 import 'deck/deck_style.dart';
 import 'deck/plinth_painter.dart';
 import 'deck/vinyl_art.dart';
+import 'glow/beat_feed.dart';
+import 'glow/choose_glow.dart';
 import 'style_store.dart';
 
-Future<void> showStyleSheet(BuildContext context, StyleStore store) => showModalBottomSheet(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  barrierColor: Colors.transparent, // Keep the deck visible while choosing.
-  builder: (context) => ValueListenableBuilder(
-    valueListenable: store,
-    builder: (context, s, _) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _row('Deck', [
-              for (final f in finishes)
-                _Swatch(
-                  f.name,
-                  f.id == s.finish.id,
-                  () => store.choose(finish: f),
-                  _SwatchPainter((c, r) => _deck(c, r, f)),
-                ),
-            ]),
-            _row('Vinyl', [
-              for (final v in vinyls)
-                _Swatch(
-                  v.name,
-                  v.id == s.vinyl.id,
-                  () => store.choose(vinyl: v),
-                  _SwatchPainter((c, r) => _record(c, r, v)),
-                ),
-            ]),
-            _row('Stickers', [
-              for (final k in StickerPack.values)
-                _Swatch(
-                  k.label,
-                  k == s.stickers,
-                  () => store.choose(stickers: k),
-                  _SwatchPainter(
-                    (c, r) =>
-                        paintSticker(c, k, Offset.zero, r * 1.3, -.15, const Color(0xFFFF4F9A)),
-                  ),
-                ),
-            ]),
-          ],
+Future<void> showStyleSheet(BuildContext context, StyleStore store, SystemBeats? beats) =>
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      barrierColor: Colors.transparent, // Keep the deck visible while choosing.
+      builder: (context) => ValueListenableBuilder(
+        valueListenable: store,
+        builder: (context, s, _) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _row('Deck', [
+                  for (final f in finishes)
+                    _Swatch(
+                      f.name,
+                      f.id == s.finish.id,
+                      () => store.choose(finish: f),
+                      _SwatchPainter((c, r) => _deck(c, r, f)),
+                    ),
+                ]),
+                _row('Vinyl', [
+                  for (final v in vinyls)
+                    _Swatch(
+                      v.name,
+                      v.id == s.vinyl.id,
+                      () => store.choose(vinyl: v),
+                      _SwatchPainter((c, r) => _record(c, r, v)),
+                    ),
+                ]),
+                _row('Glow', [
+                  for (final g in GlowMode.values)
+                    _Swatch(
+                      g.label,
+                      g == s.glow,
+                      () => chooseGlow(context, store, beats, g),
+                      _SwatchPainter((c, r) => _glow(c, r, g)),
+                    ),
+                ]),
+                _row('Stickers', [
+                  for (final k in StickerPack.values)
+                    _Swatch(
+                      k.label,
+                      k == s.stickers,
+                      () => store.choose(stickers: k),
+                      _SwatchPainter(
+                        (c, r) =>
+                            paintSticker(c, k, Offset.zero, r * 1.3, -.15, const Color(0xFFFF4F9A)),
+                      ),
+                    ),
+                ]),
+              ],
+            ),
+          ),
         ),
       ),
-    ),
-  ),
-);
+    );
 
 Widget _row(String title, List<Widget> items) => Column(
   crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,6 +103,30 @@ void _deck(Canvas canvas, double r, DeckFinish f) {
         ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
     );
   }
+}
+
+void _glow(Canvas canvas, double r, GlowMode g) {
+  final screen = RRect.fromRectAndRadius(
+    Rect.fromCenter(center: Offset.zero, width: r * 1.3, height: r * 1.8),
+    Radius.circular(r * .28),
+  );
+  if (g != GlowMode.off) {
+    canvas.drawRRect(
+      screen,
+      Paint()
+        ..color = const Color(0xFFFF4F9A)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * (g == GlowMode.beat ? .3 : .12)),
+    );
+  }
+  canvas.drawRRect(screen, Paint()..color = const Color(0xFF161218));
+  if (g == GlowMode.off) return;
+  canvas.drawRRect(
+    screen,
+    Paint()
+      ..color = const Color(0xFFFFD02E)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * (g == GlowMode.beat ? .2 : .08),
+  );
 }
 
 void _record(Canvas canvas, double r, VinylStyle v) {

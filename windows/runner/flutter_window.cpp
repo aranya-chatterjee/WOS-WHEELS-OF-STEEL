@@ -14,6 +14,7 @@ using flutter::EncodableMap;
 using flutter::EncodableValue;
 
 constexpr UINT kMediaMessage = WM_APP + 1;
+constexpr UINT kBeatMessage = WM_APP + 2;
 
 EncodableValue ToEncodable(const MediaTrack& track) {
   EncodableMap map{
@@ -59,6 +60,7 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   StartMedia();
+  StartBeat();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -174,7 +176,51 @@ void FlutterWindow::SendSnapshot() {
   sink_->Success(EncodableValue(map));
 }
 
+void FlutterWindow::StartBeat() {
+  const HWND window = GetHandle();
+  beat_events_ = std::make_unique<flutter::EventChannel<EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "wheels_of_steel/beat",
+      &flutter::StandardMethodCodec::GetInstance());
+  beat_events_->SetStreamHandler(
+      std::make_unique<flutter::StreamHandlerFunctions<EncodableValue>>(
+          [this, window](const EncodableValue*,
+                         std::unique_ptr<flutter::EventSink<EncodableValue>>&& sink)
+              -> std::unique_ptr<flutter::StreamHandlerError<EncodableValue>> {
+            beat_sink_ = std::move(sink);
+            beat_ = std::make_unique<SystemBeat>([this, window](const BeatSample& sample) {
+              {
+                std::lock_guard<std::mutex> lock(beat_mutex_);
+                beats_.push_back(sample);
+              }
+              ::PostMessage(window, kBeatMessage, 0, 0);
+            });
+            return nullptr;
+          },
+          [this](const EncodableValue*)
+              -> std::unique_ptr<flutter::StreamHandlerError<EncodableValue>> {
+            beat_ = nullptr;
+            beat_sink_ = nullptr;
+            return nullptr;
+          }));
+}
+
+void FlutterWindow::DeliverBeats() {
+  std::vector<BeatSample> beats;
+  {
+    std::lock_guard<std::mutex> lock(beat_mutex_);
+    beats.swap(beats_);
+  }
+  for (const BeatSample& b : beats) {
+    if (beat_sink_) {
+      beat_sink_->Success(EncodableValue(std::vector<double>{b.seconds, b.bass, b.level}));
+    }
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  beat_ = nullptr;
+  beat_sink_ = nullptr;
+  beat_events_ = nullptr;
   // Stop the media thread before anything it reports to goes away.
   media_ = nullptr;
   {
@@ -206,6 +252,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case kBeatMessage:
+      DeliverBeats();
+      return 0;
     case kMediaMessage:
       DeliverMedia();
       return 0;

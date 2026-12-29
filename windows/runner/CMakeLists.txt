@@ -32,7 +32,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 
 # Kept apart from the app target because C++/WinRT needs C++ exceptions, which
 # the standard Flutter settings turn off.
-add_library(system_media STATIC "system_media.cpp")
+add_library(system_media STATIC "system_media.cpp" "system_beat.cpp")
 # C++/WinRT uses coroutines, which are only standard from C++20.
 target_compile_features(system_media PRIVATE cxx_std_20)
 target_compile_options(system_media PRIVATE /W4 /WX /EHsc /utf-8)

@@ -13,12 +13,26 @@ class DeckFinish {
     this.ink,
     this.accent, [
     this.pattern = PlinthPattern.plain,
+    this._light,
   ]);
   final String id, name;
 
   /// Deck surface, text on it, and the record label, lamp and stickers.
   final Color plinth, ink, accent;
   final PlinthPattern pattern;
+  final (Color, Color)? _light;
+
+  /// Colours for the light around the screen.
+  (Color, Color) get light => _light ?? (accent, Color.lerp(plinth, const Color(0xFFFFFFFF), .55)!);
+}
+
+enum GlowMode {
+  off('No glow'),
+  calm('Calm'),
+  beat('Beat');
+
+  const GlowMode(this.label);
+  final String label;
 }
 
 enum VinylPattern { solid, splatter, split, swirl, jelly }
@@ -116,26 +130,44 @@ const vinyls = [
 ];
 
 class DeckStyle {
-  const DeckStyle({required this.finish, required this.vinyl, this.stickers = StickerPack.none});
+  const DeckStyle({
+    required this.finish,
+    required this.vinyl,
+    this.stickers = StickerPack.none,
+    this.glow = GlowMode.calm,
+  });
 
   /// Unknown ids fall back to the defaults, so old settings never break.
-  factory DeckStyle.fromIds(String? finish, String? vinyl, [String? stickers]) => DeckStyle(
+  factory DeckStyle.fromIds(
+    String? finish,
+    String? vinyl, [
+    String? stickers,
+    GlowMode glow = GlowMode.calm,
+  ]) => DeckStyle(
     finish: finishes.firstWhere((f) => f.id == finish, orElse: () => finishes.first),
     vinyl: vinyls.firstWhere((v) => v.id == vinyl, orElse: () => vinyls.first),
     stickers: StickerPack.values.firstWhere(
       (s) => s.name == stickers,
       orElse: () => StickerPack.stars,
     ),
+    glow: glow,
   );
 
   final DeckFinish finish;
   final VinylStyle vinyl;
   final StickerPack stickers;
+  final GlowMode glow;
 
-  DeckStyle copyWith({DeckFinish? finish, VinylStyle? vinyl, StickerPack? stickers}) => DeckStyle(
+  DeckStyle copyWith({
+    DeckFinish? finish,
+    VinylStyle? vinyl,
+    StickerPack? stickers,
+    GlowMode? glow,
+  }) => DeckStyle(
     finish: finish ?? this.finish,
     vinyl: vinyl ?? this.vinyl,
     stickers: stickers ?? this.stickers,
+    glow: glow ?? this.glow,
   );
 }
 
@@ -150,7 +182,7 @@ double contrast(Color a, Color b) {
 DeckFinish finishFromPixels(Uint8List rgba) {
   const bins = 24;
   final weight = List.filled(bins, 0.0), hue = List.filled(bins, 0.0);
-  var vivid = 0.0, light = 0.0, pixels = 0;
+  var vivid = 0.0, brightness = 0.0, pixels = 0;
   for (var i = 0; i + 3 < rgba.length; i += 4) {
     final color = Color.fromARGB(255, rgba[i], rgba[i + 1], rgba[i + 2]);
     final c = HSVColor.fromColor(color);
@@ -159,13 +191,13 @@ DeckFinish finishFromPixels(Uint8List rgba) {
     weight[b] += w * w;
     hue[b] += w * w * c.hue;
     vivid += w;
-    light += color.computeLuminance();
+    brightness += color.computeLuminance();
     pixels++;
   }
   if (pixels == 0) return coverFinish;
   vivid /= pixels;
-  light /= pixels;
-  final dark = light < .14;
+  brightness /= pixels;
+  final dark = brightness < .14;
   final grey = vivid < .06;
   var best = 0;
   for (var b = 1; b < bins; b++) {
@@ -185,5 +217,19 @@ DeckFinish finishFromPixels(Uint8List rgba) {
   final accent = grey
       ? const Color(0xFFFF3D8B)
       : HSLColor.fromAHSL(1, (h + 165) % 360, .95, dark ? .65 : .55).toColor();
-  return DeckFinish('cover', 'Match cover', plinth, ink, accent, PlinthPattern.halftone);
+  // The glow uses the cover's own two strongest colours, turned up like lamps.
+  var other = -1;
+  for (var b = 0; b < bins; b++) {
+    final apart = (b - best + bins) % bins;
+    if (apart < 2 || apart > bins - 2) continue;
+    if (weight[b] > weight[best] * .04 && (other < 0 || weight[b] > weight[other])) other = b;
+  }
+  Color lamp(double hue, double l) => HSLColor.fromAHSL(1, hue % 360, 1, l).toColor();
+  final light = grey
+      ? (const Color(0xFFFFFFFF), accent)
+      : (
+          other < 0 ? lamp(h + 35, .66) : lamp(hue[other] / weight[other], .62),
+          lamp(h, dark ? .6 : .74),
+        );
+  return DeckFinish('cover', 'Match cover', plinth, ink, accent, PlinthPattern.halftone, light);
 }

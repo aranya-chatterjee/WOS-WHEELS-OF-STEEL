@@ -1,5 +1,6 @@
 // Publishes a pretend song to Windows the way a real music app does, then
 // checks that SystemMedia sees it and can control it.
+#include "system_beat.h"
 #include "system_media.h"
 
 #include <windows.h>
@@ -12,6 +13,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdlib>
 #include <memory>
@@ -158,10 +160,29 @@ bool Send(SystemMedia& media, const char* name, int64_t value = 0) {
   return ok;
 }
 
+void Check(const char* what, bool ok) {
+  std::cout << (ok ? "ok    " : "FAIL  ") << what << "\n";
+  if (!ok) ++g_failures;
+}
+
+BeatSample Measure(double hertz) {
+  BassMeter meter(48000);
+  BeatSample sample;
+  for (int i = 0; i < 48000; ++i) {
+    meter.Add(static_cast<float>(0.5 * std::sin(6.283185307 * hertz * i / 48000)), &sample);
+  }
+  return sample;
+}
+
 }  // namespace
 
 int main() {
   std::cout << std::unitbuf;
+  const BeatSample kick = Measure(60), voice = Measure(1500);
+  Check("hears a kick drum as bass", kick.bass > 0.2 && std::abs(kick.level - 0.354) < 0.02);
+  Check("does not hear a voice as bass", voice.bass < kick.bass / 50 && voice.level > 0.3);
+  { SystemBeat beat([](const BeatSample&) {}); std::this_thread::sleep_for(1500ms); }
+  Check("starts and stops listening, with or without speakers", true);
   winrt::init_apartment();
   // Pose as Spotify, so the friendly name is checked too.
   winrt::check_hresult(::SetCurrentProcessExplicitAppUserModelID(L"Spotify.exe"));

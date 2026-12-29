@@ -9,15 +9,21 @@ import 'deck/deck_style.dart';
 import 'deck/plinth_painter.dart';
 import 'deck/turntable.dart';
 import 'format.dart';
+import 'glow/beat_feed.dart';
+import 'glow/choose_glow.dart';
+import 'glow/glow.dart';
 import 'music/music_connection.dart';
 import 'music/player.dart';
 import 'style_sheet.dart';
 import 'style_store.dart';
 
 class WheelsOfSteel extends StatefulWidget {
-  const WheelsOfSteel({super.key, required this.player, required this.style});
+  const WheelsOfSteel({super.key, required this.player, required this.style, this.beats});
   final Player player;
   final StyleStore style;
+
+  /// Null where the app can't hear what the device is playing.
+  final SystemBeats? beats;
 
   @override
   State<WheelsOfSteel> createState() => _WheelsOfSteelState();
@@ -63,7 +69,8 @@ class _WheelsOfSteelState extends State<WheelsOfSteel> {
           player: widget.player,
           store: widget.style,
           style: chosen.copyWith(finish: f),
-          glow: mood?.glow,
+          ambience: mood?.glow,
+          beats: widget.beats,
         ),
       );
     },
@@ -76,7 +83,8 @@ class DeckScreen extends StatefulWidget {
     required this.player,
     required this.store,
     required this.style,
-    this.glow,
+    this.ambience,
+    this.beats,
   });
   final Player player;
   final StyleStore store;
@@ -85,7 +93,8 @@ class DeckScreen extends StatefulWidget {
   final DeckStyle style;
 
   /// Blurred cover for the background, when the deck matches the cover.
-  final ui.Image? glow;
+  final ui.Image? ambience;
+  final SystemBeats? beats;
 
   @override
   State<DeckScreen> createState() => _DeckScreenState();
@@ -126,7 +135,14 @@ class _DeckScreenState extends State<DeckScreen> {
     );
     final panel = ListenableBuilder(
       listenable: widget.player,
-      builder: (context, _) => _Panel(player: widget.player, preview: _preview),
+      builder: (context, _) => _Panel(
+        player: widget.player,
+        preview: _preview,
+        // Offered once, on devices that have to ask before hearing the music.
+        onOfferBeat: (widget.beats?.asksFirst ?? false) && !widget.store.glowChosen
+            ? () => chooseGlow(context, widget.store, widget.beats, GlowMode.beat)
+            : null,
+      ),
     );
     final finish = widget.style.finish;
     return Scaffold(
@@ -138,18 +154,24 @@ class _DeckScreenState extends State<DeckScreen> {
             layoutBuilder: (current, previous) =>
                 Stack(fit: StackFit.expand, children: [...previous, ?current]),
             child: RepaintBoundary(
-              key: ValueKey(widget.glow ?? widget.style.finish.id),
+              key: ValueKey(widget.ambience ?? widget.style.finish.id),
               child: CustomPaint(
-                painter: PlinthPainter(finish.plinth, finish.pattern, ambience: widget.glow),
+                painter: PlinthPainter(finish.plinth, finish.pattern, ambience: widget.ambience),
               ),
             ),
+          ),
+          Glow(
+            player: widget.player,
+            mode: widget.style.glow,
+            colors: finish.light,
+            deviceBeats: widget.beats,
           ),
           SafeArea(
             child: Column(
               children: [
                 _TopBar(
                   player: widget.player,
-                  onStyle: () => showStyleSheet(context, widget.store),
+                  onStyle: () => showStyleSheet(context, widget.store, widget.beats),
                 ),
                 Expanded(
                   child: LayoutBuilder(
@@ -246,7 +268,8 @@ const _headline = TextStyle(fontFamily: 'BagelFatOne', fontSize: 38, height: 1.0
 const _body = TextStyle(fontSize: 16, height: 1.4);
 
 class _Panel extends StatelessWidget {
-  const _Panel({required this.player, required this.preview});
+  const _Panel({required this.player, required this.preview, this.onOfferBeat});
+  final VoidCallback? onOfferBeat;
   final Player player;
   final ValueNotifier<Duration?> preview;
 
@@ -296,6 +319,10 @@ class _Panel extends StatelessWidget {
             ),
           ],
         ),
+        if (!player.isDemo && onOfferBeat != null)
+          Center(
+            child: TextButton(onPressed: onOfferBeat, child: const Text('Glow with the beat')),
+          ),
         if (player.isDemo) ...[
           const SizedBox(height: 12),
           if (player.status == ConnectionStatus.unsupported)
