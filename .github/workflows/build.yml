@@ -2,6 +2,8 @@ name: Build
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -30,9 +32,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: android, os: ubuntu-latest, args: "apk --release", output: build/app/outputs/flutter-apk/app-release.apk }
-          - { name: windows, os: windows-latest, args: "windows --release", output: build/windows/x64/runner/Release }
-          - { name: macos, os: macos-latest, args: "macos --release", output: build/macos/Build/Products/Release/*.app }
+          - { name: android, os: ubuntu-latest, args: "apk --release", output: wheels-of-steel-android.apk }
+          - { name: windows, os: windows-latest, args: "windows --release", output: wheels-of-steel-windows.zip }
+          - { name: macos, os: macos-latest, args: "macos --release", output: wheels-of-steel-macos.zip }
           - { name: ios, os: macos-latest, args: "ios --release --no-codesign", output: "" }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -43,6 +45,17 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - run: git clone --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter" && echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
         shell: bash
+      - if: matrix.name == 'android'
+        name: Use the release key, if this repository has one
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "RELEASE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "RELEASE_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          fi
       - run: flutter build ${{ matrix.args }}
       - if: matrix.name == 'windows'
         name: Test the media connection against a stand-in player
@@ -51,9 +64,34 @@ jobs:
           cmake -S windows/media_test -B build/media_test
           cmake --build build/media_test --config Release
           ./build/media_test/Release/media_test.exe
+      - if: matrix.name == 'android'
+        run: cp build/app/outputs/flutter-apk/app-release.apk wheels-of-steel-android.apk
+      - if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          Copy-Item build/windows/x64/runner/Release "Wheels of Steel" -Recurse
+          Compress-Archive "Wheels of Steel" wheels-of-steel-windows.zip
+      - if: matrix.name == 'macos'
+        # ditto keeps the permissions a Mac app needs to open.
+        run: ditto -c -k --keepParent build/macos/Build/Products/Release/*.app wheels-of-steel-macos.zip
       - if: matrix.output != ''
         uses: actions/upload-artifact@v4
         with:
           name: wheels-of-steel-${{ matrix.name }}
           path: ${{ matrix.output }}
           if-no-files-found: error
+
+  # Pushing a tag such as v0.1.0 prepares a draft release with every download
+  # attached. Nobody sees it until a maintainer publishes it.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: downloads, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" downloads/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "Wheels of Steel $GITHUB_REF_NAME"
