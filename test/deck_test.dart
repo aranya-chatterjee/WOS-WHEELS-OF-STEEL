@@ -130,7 +130,7 @@ void main() {
   test('clock and saved styles', () {
     expect(clock(const Duration(seconds: 83)), '1:23');
     expect(clock(const Duration(seconds: 3723)), '1:02:03');
-    expect(DeckStyle.fromIds('gone', null).finish.id, 'steel');
+    expect(DeckStyle.fromIds('gone', null).finish.id, 'cover');
   });
 
   test('a failed command rolls back and reports it', () async {
@@ -145,6 +145,7 @@ void main() {
 
   testWidgets('asks for access, and the demo works without it', (tester) async {
     final c = await pumpDeck(tester, const MusicUpdate(ConnectionStatus.needsAccess));
+    await tester.ensureVisible(find.text('Allow access'));
     await tester.tap(find.text('Allow access'));
     expect(c.log, ['access']);
     await tester.ensureVisible(find.text('Try the demo'));
@@ -224,5 +225,39 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  test('cover colours follow the artwork and keep text readable', () {
+    Uint8List solid(int r, int g, int b) => Uint8List.fromList([
+      for (var i = 0; i < 64; i++) ...[r, g, b, 255],
+    ]);
+    final red = finishFromPixels(solid(200, 20, 20)).plinth;
+    expect(red.r, greaterThan(red.g));
+    for (var h = 0; h < 360; h += 10) {
+      final c = HSVColor.fromAHSV(1, h.toDouble(), .9, .8).toColor().toARGB32();
+      final f = finishFromPixels(solid(c >> 16 & 255, c >> 8 & 255, c & 255));
+      expect(contrast(f.plinth, f.ink), greaterThan(4.5), reason: 'hue $h');
+    }
+    expect(finishFromPixels(solid(90, 90, 90)).id, 'cover');
+    expect(finishFromPixels(Uint8List(0)).id, 'cover');
+  });
+
+  test('every deck has readable text', () {
+    for (final f in finishes) {
+      expect(contrast(f.plinth, f.ink), greaterThan(4.5), reason: f.name);
+    }
+  });
+
+  testWidgets('changing track swaps the record and settles', (tester) async {
+    await pumpDeck(tester, const MusicUpdate(ConnectionStatus.needsAccess));
+    await tester.ensureVisible(find.text('Try the demo'));
+    await tester.tap(find.text('Try the demo'));
+    await tester.pump();
+    await tester.pump();
+    await tester.ensureVisible(find.byTooltip('Next track'));
+    await tester.tap(find.byTooltip('Next track'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo record, side B'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 }

@@ -49,8 +49,8 @@ class TurntableWidget : AppWidgetProvider() {
 
         private fun views(c: Context): RemoteViews {
             val p = prefs(c)
-            val plinth = p.getInt("plinth", 0xFFB4BABD.toInt())
-            val ink = p.getInt("ink", 0xFF15191B.toInt())
+            val plinth = p.getInt("plinth", 0xFFFF6FB0.toInt())
+            val ink = p.getInt("ink", 0xFF161218.toInt())
             val vinyl = p.getInt("vinyl", 0xFF141414.toInt())
             val v = RemoteViews(c.packageName, R.layout.turntable_widget)
 

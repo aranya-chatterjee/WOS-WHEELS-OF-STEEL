@@ -7,7 +7,7 @@ Wheels of Steel shows and controls music already playing in another app. It does
 - Drag the **record** to move through the song
 - Drop the **needle** to play from that point, or lift it off the record to pause
 - Swipe the **label** to change track
-- Pick a deck and vinyl colour
+- Pick a deck, a vinyl pressing and stickers, or let the deck match the album cover
 
 ## Status
 
@@ -34,4 +34,4 @@ flutter test
 flutter run
 ```
 
-Each platform's music connection implements `lib/music/music_connection.dart`. Fonts are Barlow and Barlow Condensed, under the SIL Open Font License (`assets/fonts/OFL.txt`).
+Each platform's music connection implements `lib/music/music_connection.dart`. Fonts are Barlow and Bagel Fat One, under the SIL Open Font License (see `assets/fonts`).

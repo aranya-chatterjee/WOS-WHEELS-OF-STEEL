@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 
 import 'deck_geometry.dart';
 import 'deck_style.dart';
+import 'vinyl_art.dart';
 
 Color _mix(Color a, Color b, double t) => Color.lerp(a, b, t)!;
 const _black = Color(0xFF000000), _white = Color(0xFFFFFFFF);
@@ -16,6 +17,7 @@ class DeckPainter extends CustomPainter {
     required this.armAngle,
     required this.lifted,
     required this.lit,
+    required this.swap,
     this.art,
     super.repaint,
   });
@@ -28,6 +30,10 @@ class DeckPainter extends CustomPainter {
 
   /// Strobe lamp is on while music plays.
   final bool lit;
+
+  /// Record change: 0 at rest, up to 1 as one record leaves, then -1 back to 0
+  /// as the next one lands.
+  final ValueGetter<double> swap;
   final ui.Image? art;
 
   @override
@@ -63,7 +69,27 @@ class DeckPainter extends CustomPainter {
       canvas.drawCircle(Offset.fromDirection(i * math.pi / 45, g.platter * .97), r * .0085, dot);
     }
 
-    canvas.drawCircle(Offset.zero, r, Paint()..color = vinyl);
+    canvas.restore();
+
+    // Stickers sit on the plinth, tucked around the platter.
+    final accent = style.finish.accent;
+    void stick(double x, double y, double size, double tilt, Color fill) =>
+        paintSticker(canvas, style.stickers, c + Offset(x, y) * r, r * size, tilt, fill);
+    stick(-.86, -.98, .34, -.3, accent);
+    stick(1.02, .86, .4, .25, accent);
+    stick(.72, 1.04, .22, -.35, _mix(accent, _white, .55));
+
+    canvas.save();
+    final away = swap();
+    // Records leave to the left and arrive from above, scaling as if handled.
+    canvas.translate(
+      c.dx - (away > 0 ? size.width * 1.2 * away : 0),
+      c.dy + (away < 0 ? size.height * 1.1 * away : 0),
+    );
+    canvas.scale(1 + away.abs() * .12);
+    canvas.save();
+    canvas.rotate(rotation());
+    paintVinyl(canvas, r, style.vinyl);
     final dark = vinyl.computeLuminance() < .3;
     final groove = Paint()
       ..style = PaintingStyle.stroke
@@ -80,11 +106,11 @@ class DeckPainter extends CustomPainter {
     // Light stays still while the record turns under it.
     final sheen = dark ? _white : _black;
     canvas.drawCircle(
-      c,
+      Offset.zero,
       r,
       Paint()
         ..shader = ui.Gradient.sweep(
-          c,
+          Offset.zero,
           [
             for (final a in [0.0, .16, 0.0, 0.0, .13, 0.0, 0.0]) sheen.withValues(alpha: a),
           ],
@@ -94,7 +120,8 @@ class DeckPainter extends CustomPainter {
           -1.1 + math.pi * 2,
         ),
     );
-    canvas.drawCircle(c, r * .022, Paint()..color = const Color(0xFFDDE2E4));
+    canvas.drawCircle(Offset.zero, r * .022, Paint()..color = const Color(0xFFDDE2E4));
+    canvas.restore();
 
     _arm(canvas, g, plinth);
 
@@ -196,6 +223,7 @@ class DeckPainter extends CustomPainter {
   bool shouldRepaint(DeckPainter old) =>
       old.style.finish != style.finish ||
       old.style.vinyl != style.vinyl ||
+      old.style.stickers != style.stickers ||
       old.art != art ||
       old.lit != lit;
 }

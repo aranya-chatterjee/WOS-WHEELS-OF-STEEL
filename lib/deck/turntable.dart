@@ -63,6 +63,10 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
   double _grabOffset = 0, _lastAngle = 0, _swipe = 0;
   int _notch = 0;
 
+  /// Progress through a record change, or null when none is under way.
+  double? _swapTime;
+  String? _shownTrack;
+
   Uint8List? _artBytes;
   ui.Image? _art;
 
@@ -96,6 +100,12 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
   }
 
   void _onPlayer() {
+    final t = _player.track;
+    final id = t == null ? null : '${t.title}|${t.artist}|${t.album}';
+    if (id != null && _shownTrack != null && id != _shownTrack) {
+      _swapTime = 0;
+    }
+    _shownTrack = id ?? _shownTrack;
     _loadArt(_player.track?.art);
     _wake();
     if (mounted) setState(() {});
@@ -150,6 +160,11 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
     if ((_speed - wanted).abs() < .01) _speed = wanted;
     if (_grab != _Grab.record) _rotation = (_rotation + _speed * dt) % (2 * math.pi);
 
+    if (_swapTime != null) {
+      _swapTime = _swapTime! + dt / .75;
+      if (_swapTime! >= 1 || still) _swapTime = null;
+    }
+
     var settled = true;
     if (_grab != _Grab.arm) {
       final target = _armTarget, arm = _arm ?? target;
@@ -158,7 +173,16 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
       _arm = settled || still ? target : arm + gap * (1 - math.exp(-dt * 9));
     }
     _frame.tick();
-    if (!_playing && _speed == 0 && settled && _grab == _Grab.none) _ticker.stop();
+    if (!_playing && _speed == 0 && settled && _swapTime == null && _grab == _Grab.none) {
+      _ticker.stop();
+    }
+  }
+
+  double get _swap {
+    final t = _swapTime;
+    if (t == null) return 0;
+    if (t < .4) return Curves.easeInCubic.transform(t / .4);
+    return Curves.easeOutBack.transform((t - .4) / .6) - 1;
   }
 
   bool get _lifted => _grab == _Grab.arm || !_playing;
@@ -319,6 +343,7 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
                   armAngle: () => _arm!,
                   lifted: () => _lifted,
                   lit: _playing,
+                  swap: () => _swap,
                   art: _art,
                   repaint: _frame,
                 ),

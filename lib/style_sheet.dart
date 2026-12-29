@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'deck/deck_style.dart';
+import 'deck/plinth_painter.dart';
+import 'deck/vinyl_art.dart';
 import 'style_store.dart';
 
 Future<void> showStyleSheet(BuildContext context, StyleStore store) => showModalBottomSheet(
@@ -12,34 +14,41 @@ Future<void> showStyleSheet(BuildContext context, StyleStore store) => showModal
     valueListenable: store,
     builder: (context, s, _) => SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        padding: const EdgeInsets.only(bottom: 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Deck', style: TextStyle(fontFamily: 'BarlowCondensed', fontSize: 24)),
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final f in finishes)
-                    _Swatch(f.name, f.plinth, f == s.finish, () => store.choose(finish: f)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text('Vinyl', style: TextStyle(fontFamily: 'BarlowCondensed', fontSize: 24)),
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final v in vinyls)
-                    _Swatch(v.name, v.color, v == s.vinyl, () => store.choose(vinyl: v)),
-                ],
-              ),
-            ),
+            _row('Deck', [
+              for (final f in finishes)
+                _Swatch(
+                  f.name,
+                  f.id == s.finish.id,
+                  () => store.choose(finish: f),
+                  _SwatchPainter((c, r) => _deck(c, r, f)),
+                ),
+            ]),
+            _row('Vinyl', [
+              for (final v in vinyls)
+                _Swatch(
+                  v.name,
+                  v.id == s.vinyl.id,
+                  () => store.choose(vinyl: v),
+                  _SwatchPainter((c, r) => _record(c, r, v)),
+                ),
+            ]),
+            _row('Stickers', [
+              for (final k in StickerPack.values)
+                _Swatch(
+                  k.label,
+                  k == s.stickers,
+                  () => store.choose(stickers: k),
+                  _SwatchPainter(
+                    (c, r) =>
+                        paintSticker(c, k, Offset.zero, r * 1.3, -.15, const Color(0xFFFF4F9A)),
+                  ),
+                ),
+            ]),
           ],
         ),
       ),
@@ -47,12 +56,69 @@ Future<void> showStyleSheet(BuildContext context, StyleStore store) => showModal
   ),
 );
 
+Widget _row(String title, List<Widget> items) => Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  children: [
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Text(title, style: const TextStyle(fontFamily: 'BagelFatOne', fontSize: 20)),
+    ),
+    SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: items),
+    ),
+  ],
+);
+
+void _deck(Canvas canvas, double r, DeckFinish f) {
+  canvas.save();
+  canvas.clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)));
+  canvas.translate(-r, -r);
+  canvas.scale(r * 2 / 110); // Show the pattern at a legible size.
+  PlinthPainter(f.plinth, f.pattern).paint(canvas, const Size.square(110));
+  canvas.restore();
+  if (f.id == coverFinish.id) {
+    // Colour wheel, since this one takes whatever the cover gives it.
+    canvas.drawCircle(
+      Offset.zero,
+      r,
+      Paint()
+        ..shader = SweepGradient(
+          colors: [
+            for (var h = 0; h <= 360; h += 60) HSLColor.fromAHSL(1, h % 360, .88, .62).toColor(),
+          ],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
+    );
+  }
+}
+
+void _record(Canvas canvas, double r, VinylStyle v) {
+  canvas.drawCircle(Offset.zero, r, Paint()..color = const Color(0xFFDDE2E4));
+  paintVinyl(canvas, r, v);
+  canvas.drawCircle(Offset.zero, r * .3, Paint()..color = const Color(0xFFFFFBF2));
+}
+
+class _SwatchPainter extends CustomPainter {
+  _SwatchPainter(this.draw);
+  final void Function(Canvas canvas, double radius) draw;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    draw(canvas, size.shortestSide / 2);
+  }
+
+  @override
+  bool shouldRepaint(_SwatchPainter old) => false;
+}
+
 class _Swatch extends StatelessWidget {
-  const _Swatch(this.name, this.color, this.selected, this.onTap);
+  const _Swatch(this.name, this.selected, this.onTap, this.painter);
   final String name;
-  final Color color;
   final bool selected;
   final VoidCallback onTap;
+  final CustomPainter painter;
 
   @override
   Widget build(BuildContext context) {
@@ -64,25 +130,22 @@ class _Swatch extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(4),
           child: SizedBox(
-            width: 64,
+            width: 72,
             child: Column(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 52,
+                  height: 52,
+                  padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: color,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: ink.withValues(alpha: selected ? 1 : .35),
-                      width: selected ? 3 : 1,
-                    ),
+                    border: Border.all(color: selected ? ink : Colors.transparent, width: 3),
                   ),
+                  child: CustomPaint(painter: painter, size: const Size.square(38)),
                 ),
-                const SizedBox(height: 4),
-                Text(name, style: const TextStyle(fontSize: 13)),
+                Text(name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
               ],
             ),
           ),

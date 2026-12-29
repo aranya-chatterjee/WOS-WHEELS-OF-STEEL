@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'deck/cover_finish.dart';
 import 'deck/deck_style.dart';
+import 'deck/plinth_painter.dart';
 import 'deck/turntable.dart';
 import 'format.dart';
 import 'music/music_connection.dart';
@@ -10,46 +12,67 @@ import 'music/player.dart';
 import 'style_sheet.dart';
 import 'style_store.dart';
 
-class WheelsOfSteel extends StatelessWidget {
+class WheelsOfSteel extends StatefulWidget {
   const WheelsOfSteel({super.key, required this.player, required this.style});
   final Player player;
   final StyleStore style;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: style,
-    builder: (context, s, _) {
-      final f = s.finish;
-      final light = f.plinth.computeLuminance() > .3;
+  State<WheelsOfSteel> createState() => _WheelsOfSteelState();
+}
+
+class _WheelsOfSteelState extends State<WheelsOfSteel> {
+  late final _cover = CoverFinish(widget.player);
+
+  @override
+  void dispose() {
+    _cover.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.style, _cover]),
+    builder: (context, _) {
+      final chosen = widget.style.value;
+      final f = chosen.finish.id == coverFinish.id ? _cover.value ?? chosen.finish : chosen.finish;
       return MaterialApp(
         title: 'Wheels of Steel',
         debugShowCheckedModeBanner: false,
+        themeAnimationDuration: const Duration(milliseconds: 500),
         theme: ThemeData(
           fontFamily: 'Barlow',
           scaffoldBackgroundColor: f.plinth,
           colorScheme:
               ColorScheme.fromSeed(
                 seedColor: f.accent,
-                brightness: light ? Brightness.light : Brightness.dark,
+                brightness: f.plinth.computeLuminance() > .3 ? Brightness.light : Brightness.dark,
               ).copyWith(
                 surface: f.plinth,
+                surfaceContainerLow: f.plinth,
                 onSurface: f.ink,
                 onSurfaceVariant: f.ink,
-                surfaceContainerLow: f.plinth,
                 primary: f.ink,
                 onPrimary: f.plinth,
               ),
         ),
-        home: DeckScreen(player: player, style: style),
+        home: DeckScreen(
+          player: widget.player,
+          store: widget.style,
+          style: chosen.copyWith(finish: f),
+        ),
       );
     },
   );
 }
 
 class DeckScreen extends StatefulWidget {
-  const DeckScreen({super.key, required this.player, required this.style});
+  const DeckScreen({super.key, required this.player, required this.store, required this.style});
   final Player player;
-  final StyleStore style;
+  final StyleStore store;
+
+  /// What to draw, with any cover colours already applied.
+  final DeckStyle style;
 
   @override
   State<DeckScreen> createState() => _DeckScreenState();
@@ -84,7 +107,7 @@ class _DeckScreenState extends State<DeckScreen> {
   Widget build(BuildContext context) {
     final deck = Turntable(
       player: widget.player,
-      style: widget.style.value,
+      style: widget.style,
       preview: _preview,
       onRefused: _say,
     );
@@ -94,11 +117,11 @@ class _DeckScreenState extends State<DeckScreen> {
     );
     return Scaffold(
       body: CustomPaint(
-        painter: _Plinth(widget.style.value.finish),
+        painter: PlinthPainter(Theme.of(context).colorScheme.surface, widget.style.finish.pattern),
         child: SafeArea(
           child: Column(
             children: [
-              _TopBar(player: widget.player, onStyle: () => showStyleSheet(context, widget.style)),
+              _TopBar(player: widget.player, onStyle: () => showStyleSheet(context, widget.store)),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) {
@@ -152,28 +175,6 @@ class _DeckScreenState extends State<DeckScreen> {
   }
 }
 
-/// Fine brushed lines, so the whole screen reads as the deck's top plate.
-class _Plinth extends CustomPainter {
-  _Plinth(this.finish);
-  final DeckFinish finish;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()..strokeWidth = 1;
-    var seed = 7;
-    for (var y = 0.0; y < size.height; y += 2) {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      p.color = (seed & 0x1000 == 0 ? Colors.white : Colors.black).withValues(
-        alpha: (seed >> 16 & 15) / 15 * .05,
-      );
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Plinth old) => old.finish != finish;
-}
-
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.player, required this.onStyle});
   final Player player;
@@ -211,7 +212,7 @@ class _TopBar extends StatelessWidget {
   );
 }
 
-const _headline = TextStyle(fontFamily: 'BarlowCondensed', fontSize: 34, height: 1.05);
+const _headline = TextStyle(fontFamily: 'BagelFatOne', fontSize: 38, height: 1.05);
 const _body = TextStyle(fontSize: 16, height: 1.4);
 
 class _Panel extends StatelessWidget {

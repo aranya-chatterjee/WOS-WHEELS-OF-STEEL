@@ -1,45 +1,187 @@
-import 'dart:ui';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/painting.dart';
+
+enum PlinthPattern { brushed, plain, halftone, checker, chrome }
 
 class DeckFinish {
-  const DeckFinish(this.id, this.name, this.plinth, this.ink, this.accent);
+  const DeckFinish(
+    this.id,
+    this.name,
+    this.plinth,
+    this.ink,
+    this.accent, [
+    this.pattern = PlinthPattern.plain,
+  ]);
   final String id, name;
 
-  /// Deck surface, text on it, and the strobe light and active controls.
+  /// Deck surface, text on it, and the record label, lamp and stickers.
   final Color plinth, ink, accent;
+  final PlinthPattern pattern;
 }
 
-class VinylColor {
-  const VinylColor(this.id, this.name, this.color);
+enum VinylPattern { solid, splatter, split, swirl, jelly }
+
+class VinylStyle {
+  const VinylStyle(
+    this.id,
+    this.name,
+    this.color, [
+    this.second,
+    this.pattern = VinylPattern.solid,
+  ]);
   final String id, name;
   final Color color;
+
+  /// Second colour for patterned pressings.
+  final Color? second;
+  final VinylPattern pattern;
 }
 
+enum StickerPack {
+  none('No stickers'),
+  stars('Stars'),
+  smileys('Smileys'),
+  hearts('Hearts'),
+  bolts('Bolts');
+
+  const StickerPack(this.label);
+  final String label;
+}
+
+const _dark = Color(0xFF161218), _light = Color(0xFFFFFBF2);
+
+/// Recoloured from the album cover while music plays; see [finishFromPixels].
+const coverFinish = DeckFinish(
+  'cover',
+  'Match cover',
+  Color(0xFFFF6FB0),
+  _dark,
+  Color(0xFFE5FF3D),
+  PlinthPattern.halftone,
+);
+
 const finishes = [
-  DeckFinish('steel', 'Steel', Color(0xFFB4BABD), Color(0xFF15191B), Color(0xFFB3261E)),
-  DeckFinish('midnight', 'Midnight', Color(0xFF1B2430), Color(0xFFE6ECF2), Color(0xFFFF7A59)),
+  coverFinish,
+  DeckFinish('slime', 'Slime', Color(0xFFB8F23A), _dark, Color(0xFFFF3D8B), PlinthPattern.checker),
+  DeckFinish(
+    'blueberry',
+    'Blueberry',
+    Color(0xFF2B47FF),
+    _light,
+    Color(0xFFFFD02E),
+    PlinthPattern.halftone,
+  ),
+  DeckFinish(
+    'tangerine',
+    'Tangerine',
+    Color(0xFFFF7A2F),
+    _dark,
+    Color(0xFF2B36C9),
+    PlinthPattern.checker,
+  ),
+  DeckFinish('chrome', 'Chrome', Color(0xFFC9D3E0), _dark, Color(0xFFFF4FA3), PlinthPattern.chrome),
+  DeckFinish(
+    'steel',
+    'Steel',
+    Color(0xFFB4BABD),
+    Color(0xFF15191B),
+    Color(0xFFB3261E),
+    PlinthPattern.brushed,
+  ),
+  DeckFinish(
+    'midnight',
+    'Midnight',
+    Color(0xFF1B2430),
+    Color(0xFFE6ECF2),
+    Color(0xFFFF7A59),
+    PlinthPattern.brushed,
+  ),
   DeckFinish('pistachio', 'Pistachio', Color(0xFFB9CBA4), Color(0xFF1C2716), Color(0xFF9A2C4B)),
-  DeckFinish('signal', 'Signal', Color(0xFFE9B72B), Color(0xFF211A05), Color(0xFF8A1F11)),
   DeckFinish('oxblood', 'Oxblood', Color(0xFF5A1A22), Color(0xFFF6E3DF), Color(0xFFF2B84B)),
 ];
 
 const vinyls = [
-  VinylColor('black', 'Black', Color(0xFF141414)),
-  VinylColor('cherry', 'Cherry', Color(0xFF8E1B24)),
-  VinylColor('cobalt', 'Cobalt', Color(0xFF1F3F96)),
-  VinylColor('moss', 'Moss', Color(0xFF2F5A3A)),
-  VinylColor('amber', 'Amber', Color(0xFFB8691B)),
-  VinylColor('bone', 'Bone', Color(0xFFD9D2C3)),
+  VinylStyle('black', 'Black', Color(0xFF141414)),
+  VinylStyle('sherbet', 'Sherbet', Color(0xFFFFF0D6), Color(0xFFFF4F7B), VinylPattern.splatter),
+  VinylStyle('toxic', 'Toxic', Color(0xFF17191F), Color(0xFFB8F23A), VinylPattern.splatter),
+  VinylStyle('split', 'Half & half', Color(0xFFFF5FA2), Color(0xFF3D5BFF), VinylPattern.split),
+  VinylStyle('swirl', 'Swirl', Color(0xFFFF8A3C), Color(0xFFFFE28A), VinylPattern.swirl),
+  VinylStyle('lagoon', 'Lagoon', Color(0xFF0E5A7A), Color(0xFF5FE3CF), VinylPattern.swirl),
+  VinylStyle('jelly', 'Jelly', Color(0xFFFF3D6E), null, VinylPattern.jelly),
+  VinylStyle('ice', 'Ice', Color(0xFF7FD4FF), null, VinylPattern.jelly),
+  VinylStyle('cobalt', 'Cobalt', Color(0xFF1F3F96)),
+  VinylStyle('bone', 'Bone', Color(0xFFD9D2C3)),
 ];
 
 class DeckStyle {
-  const DeckStyle({required this.finish, required this.vinyl});
+  const DeckStyle({required this.finish, required this.vinyl, this.stickers = StickerPack.none});
 
   /// Unknown ids fall back to the defaults, so old settings never break.
-  factory DeckStyle.fromIds(String? finish, String? vinyl) => DeckStyle(
+  factory DeckStyle.fromIds(String? finish, String? vinyl, [String? stickers]) => DeckStyle(
     finish: finishes.firstWhere((f) => f.id == finish, orElse: () => finishes.first),
     vinyl: vinyls.firstWhere((v) => v.id == vinyl, orElse: () => vinyls.first),
+    stickers: StickerPack.values.firstWhere(
+      (s) => s.name == stickers,
+      orElse: () => StickerPack.stars,
+    ),
   );
 
   final DeckFinish finish;
-  final VinylColor vinyl;
+  final VinylStyle vinyl;
+  final StickerPack stickers;
+
+  DeckStyle copyWith({DeckFinish? finish, VinylStyle? vinyl, StickerPack? stickers}) => DeckStyle(
+    finish: finish ?? this.finish,
+    vinyl: vinyl ?? this.vinyl,
+    stickers: stickers ?? this.stickers,
+  );
+}
+
+double contrast(Color a, Color b) {
+  final x = a.computeLuminance(), y = b.computeLuminance();
+  return (math.max(x, y) + .05) / (math.min(x, y) + .05);
+}
+
+/// Picks the cover's most vivid colour family and turns it into a deck.
+/// [rgba] is raw pixel data. Grey covers give a pale deck with a hot accent.
+DeckFinish finishFromPixels(Uint8List rgba) {
+  const bins = 24;
+  final weight = List.filled(bins, 0.0), hue = List.filled(bins, 0.0);
+  var vivid = 0.0, pixels = 0;
+  for (var i = 0; i + 3 < rgba.length; i += 4) {
+    final c = HSVColor.fromColor(Color.fromARGB(255, rgba[i], rgba[i + 1], rgba[i + 2]));
+    final w = c.saturation * c.value;
+    final b = (c.hue / 360 * bins).floor() % bins;
+    weight[b] += w * w;
+    hue[b] += w * w * c.hue;
+    vivid += w;
+    pixels++;
+  }
+  if (pixels == 0 || vivid / pixels < .06) {
+    return const DeckFinish(
+      'cover',
+      'Match cover',
+      Color(0xFFE4E1EA),
+      _dark,
+      Color(0xFFFF3D8B),
+      PlinthPattern.halftone,
+    );
+  }
+  var best = 0;
+  for (var b = 1; b < bins; b++) {
+    if (weight[b] > weight[best]) best = b;
+  }
+  final h = hue[best] / weight[best];
+  // Lighten stubborn blues and purples until dark or light text reads well.
+  var lightness = .62;
+  late Color plinth, ink;
+  do {
+    plinth = HSLColor.fromAHSL(1, h, .88, lightness).toColor();
+    ink = contrast(plinth, _dark) >= contrast(plinth, _light) ? _dark : _light;
+    lightness += .02;
+  } while (contrast(plinth, ink) < 5 && lightness < .9);
+  final accent = HSLColor.fromAHSL(1, (h + 165) % 360, .95, .55).toColor();
+  return DeckFinish('cover', 'Match cover', plinth, ink, accent, PlinthPattern.halftone);
 }

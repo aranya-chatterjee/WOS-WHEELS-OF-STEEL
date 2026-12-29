@@ -22,6 +22,6 @@ flutter:
     - family: Barlow
       fonts:
         - asset: assets/fonts/Barlow-Medium.ttf
-    - family: BarlowCondensed
+    - family: BagelFatOne
       fonts:
-        - asset: assets/fonts/BarlowCondensed-SemiBold.ttf
+        - asset: assets/fonts/BagelFatOne-Regular.ttf
