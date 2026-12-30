@@ -5,7 +5,7 @@ import 'now_playing.dart';
 
 /// Reads and controls whichever app is playing, using the operating system's
 /// own media service. The native half lives in `MediaBridge.kt` on Android and
-/// `system_media.cpp` on Windows; both speak the same small protocol.
+/// `system_media.cpp` on Windows and `SystemMedia.swift` on macOS; all speak the same small protocol.
 class SystemConnection implements MusicConnection {
   static const _events = EventChannel('wheels_of_steel/now_playing');
   static const _commands = MethodChannel('wheels_of_steel/commands');

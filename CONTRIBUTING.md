@@ -16,6 +16,8 @@ Try the app with real music on a real device and open an issue saying what worke
 | `android/.../MediaBridge.kt` | Android's media sessions |
 | `windows/runner/system_media.cpp` | Windows' media sessions |
 | `BeatMeter.kt`, `system_beat.cpp` | Measuring how loud the device's output is |
+| `macos/Runner/SystemMedia.swift` | Spotify and Music on a Mac, through AppleScript |
+| `macos/media_test/` | Checks the Mac connection against stand-in players |
 | `windows/media_test/` | Checks the Windows connection against a stand-in player |
 
 The turntable only talks to the `MusicConnection` interface in `lib/music/music_connection.dart`. Supporting a new platform means writing one of those, not touching the deck.

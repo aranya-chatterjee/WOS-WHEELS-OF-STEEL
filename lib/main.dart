@@ -28,10 +28,11 @@ Future<void> main() async {
         : null,
   );
   final windows = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
-  // macOS and iOS connections plug in here as they are built.
+  final macos = !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+  // The iOS connection plugs in here once it is built.
   final player = Player(
     demo: DemoConnection(covers: drawDemoCovers()),
-    device: android || windows ? SystemConnection() : null,
+    device: android || windows || macos ? SystemConnection() : null,
   );
   if (kIsWeb) player.play(); // The web version is a showcase, so start spinning.
   runApp(

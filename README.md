@@ -10,7 +10,7 @@
 |---|---|---|
 | **Android** | **[Download the APK](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-android.apk)** | Connects to your music |
 | **Windows** | **[Download the zip](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-windows.zip)** | Connects to your music |
-| **macOS** | **[Download the zip](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-macos.zip)** | Demo only for now |
+| **macOS** | **[Download the zip](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-macos.zip)** | Connects to Spotify and Apple Music |
 | **iPhone and iPad** | [Build it yourself](#build-it) | Demo only for now |
 
 These always point to the newest version. If a link says "Not Found", that version hasn't been published yet: see [all releases](../../releases). Then follow the [install steps](#install).
@@ -35,10 +35,10 @@ This is an early version. "Untested" means it is built but nobody has confirmed 
 |---|---|---|---|
 | **Android** | Untested | Untested | Untested |
 | **Windows** | Untested | Untested | Untested, in a browser |
-| **macOS** | Planned | Planned | Planned |
+| **macOS** | Untested | Untested | Planned |
 | **iOS** | Planned, with limits | Planned | Planned, with limits |
 
-macOS and iOS run in demo mode for now. On Android and Windows, most other players should work too, because the app uses the system's own media controls.
+iOS runs in demo mode for now. On Android and Windows, most other players should work too, because the app uses the system's own media controls.
 
 ## Install
 
@@ -48,13 +48,13 @@ Get the app from [Download](#download) first. It isn't registered with Apple or 
 
 **Windows:** unzip the folder and open `wheels_of_steel.exe`. If Windows warns you, choose **More info**, then **Run anyway**.
 
-**macOS:** unzip and open the app. If macOS blocks it, go to **System Settings > Privacy & Security** and choose **Open Anyway**.
+**macOS:** unzip and open the app. If macOS blocks it, go to **System Settings > Privacy & Security** and choose **Open Anyway**. Open Spotify or Music, tap **Allow access**, and say yes when your Mac asks.
 
 **iOS:** there is no download, because Apple doesn't allow it without a paid account. You can build it yourself with Xcode and a free Apple ID.
 
 ## Privacy
 
-There are no accounts, analytics or servers, and nothing about your listening leaves your device.
+There are no accounts, analytics or servers, and nothing about your listening is sent to us or anyone else. On a Mac, Spotify gives the app a web address for each cover, so the picture is downloaded from Spotify's own servers.
 
 Android only lets an app see what's playing if it has "notification access". Wheels of Steel asks for it for that reason alone and has no code that reads notifications. See [`MediaAccessService.kt`](android/app/src/main/kotlin/app/wheelsofsteel/wheels_of_steel/MediaAccessService.kt).
 

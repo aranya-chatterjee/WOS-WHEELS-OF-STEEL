@@ -346,10 +346,14 @@ class _Panel extends StatelessWidget {
     children: [
       const Text('Connect your music', style: _headline),
       const SizedBox(height: 8),
-      const Text(
-        'Works with Spotify, Apple Music, YouTube Music and most other players. '
-        'Android calls this "notification access", but Wheels of Steel only uses it '
-        'to see and control what\'s playing. It never reads your notifications.',
+      Text(
+        defaultTargetPlatform == TargetPlatform.macOS
+            ? 'Your Mac will ask if Wheels of Steel can control Spotify or Music. It only uses '
+                  'that to show the song and to play, pause and skip. If you said no before, '
+                  'you can switch it on in the Settings page that opens.'
+            : 'Works with Spotify, Apple Music, YouTube Music and most other players. '
+                  'Android calls this "notification access", but Wheels of Steel only uses it '
+                  "to see and control what's playing. It never reads your notifications.",
         style: _body,
       ),
       const SizedBox(height: 16),
@@ -369,7 +373,12 @@ class _Panel extends StatelessWidget {
     children: [
       const Text('Nothing playing', style: _headline),
       const SizedBox(height: 8),
-      const Text('Start a song in your music app and it will land on the deck.', style: _body),
+      Text(
+        defaultTargetPlatform == TargetPlatform.macOS
+            ? 'Start a song in the Spotify or Music app and it will land on the deck.'
+            : 'Start a song in your music app and it will land on the deck.',
+        style: _body,
+      ),
       const SizedBox(height: 12),
       TextButton(onPressed: player.useDemo, child: const Text('Try the demo')),
     ],

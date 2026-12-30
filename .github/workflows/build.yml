@@ -66,6 +66,19 @@ jobs:
           cmake -S windows/media_test -B build/media_test
           cmake --build build/media_test --config Release
           ./build/media_test/Release/media_test.exe
+      - if: matrix.name == 'macos'
+        name: Test the media connection against stand-in players
+        run: |
+          swiftc macos/Runner/SystemMedia.swift macos/media_test/main.swift -o build/media_test
+          ./build/media_test
+          # Then check that the real apps understand every script we send them.
+          brew install --cask spotify || echo "::warning::Spotify could not be installed, so its scripts were not checked."
+          mkdir -p build/scripts && ./build/media_test --scripts build/scripts
+          for script in build/scripts/*.applescript; do
+            case "$script" in *spotify*) [ -d /Applications/Spotify.app ] || continue;; esac
+            osacompile -o "$script.scpt" "$script"
+            echo "ok    $(basename "$script")"
+          done
       - if: matrix.name == 'android'
         run: cp build/app/outputs/flutter-apk/app-release.apk wheels-of-steel-android.apk
       - if: matrix.name == 'windows'
