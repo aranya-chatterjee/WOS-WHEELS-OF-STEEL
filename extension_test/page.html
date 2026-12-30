@@ -3,6 +3,7 @@
 <script>
 // Offers the same parts of the page that extension/page.js relies on.
 const songs = ['First', 'Andra låten', 'Third', 'Fourth'];
+const titles = [...songs, 'From the radio'];
 const item = (title, i) => {
   const song = { playlistPanelVideoRenderer: {
     videoId: 'id' + i, title: { runs: [{ text: title }] }, shortBylineText: { runs: [{ text: 'Band' }, { text: ' ' + i }] },
@@ -12,14 +13,14 @@ const item = (title, i) => {
 };
 const state = { queue: { items: songs.map(item), automixItems: [item('From the radio', 9)], selectedItemIndex: 0 } };
 let playing = 1, at = 60;
-const show = () => { navigator.mediaSession.metadata = new MediaMetadata({ title: songs[state.queue.selectedItemIndex], artist: 'Band', album: 'Album',
+const show = () => { navigator.mediaSession.metadata = new MediaMetadata({ title: titles[state.queue.selectedItemIndex], artist: 'Band', album: 'Album',
   artwork: [{ src: 'https://lh3.googleusercontent.com/c' + state.queue.selectedItemIndex + '=w60-h60-l90-rj' }] }); };
 const go = (i) => { state.queue.selectedItemIndex = i; at = 0; show(); };
-const store = { getState: () => state, dispatch: (a) => { if (a.type === 'SET_INDEX' && !window.brokenDispatch) go(a.payload); } };
+const store = { getState: () => state, dispatch: (a) => { if (a.type === 'SET_INDEX' && !window.brokenDispatch) go(a.payload < songs.length ? a.payload : -1); } };
 document.querySelector('#queue').queue = { store: { store } };
 Object.assign(document.querySelector('#movie_player'), {
   getPlayerState: () => playing, getCurrentTime: () => at, getDuration: () => 200,
-  getVideoData: () => ({ video_id: 'id' + state.queue.selectedItemIndex, title: songs[state.queue.selectedItemIndex], author: 'Band' }),
+  getVideoData: () => ({ video_id: 'id' + state.queue.selectedItemIndex, title: titles[state.queue.selectedItemIndex], author: 'Band' }),
   playVideo: () => { playing = 1; }, pauseVideo: () => { playing = 2; }, seekTo: (s) => { at = s; },
   nextVideo: () => go(state.queue.selectedItemIndex + 1), previousVideo: () => go(state.queue.selectedItemIndex - 1),
 });

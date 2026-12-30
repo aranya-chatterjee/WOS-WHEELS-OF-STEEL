@@ -28,7 +28,7 @@ jobs:
       - run: flutter test
       - name: Test the browser extension in a real browser
         run: |
-          npm install --no-save --no-package-lock --silent playwright@1.56.1
+          npm install --no-save --no-package-lock --silent playwright@1.66.1
           npx playwright install --with-deps chromium
           node extension_test/test.js
 

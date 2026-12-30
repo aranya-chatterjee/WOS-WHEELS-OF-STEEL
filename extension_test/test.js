@@ -66,6 +66,9 @@ const knock = (origin, host = '127.0.0.1:47823') => new Promise((done) => {
   await expect('skips, and the queue moves up', (t) => t.title === 'Andra låten' && t.upNext.length === 3);
   send('playUpNext', 3);
   await expect('plays a song from the queue', (t) => t.title === 'Fourth');
+  send('playUpNext', 4);
+  await expect('plays a radio song without breaking the queue', (t) => t.title === 'From the radio');
+  send('previous');
   send('previous');
   send('previous');
   await expect('goes back', (t) => t.title === 'Andra låten');

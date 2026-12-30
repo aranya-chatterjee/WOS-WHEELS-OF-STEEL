@@ -88,7 +88,12 @@
   /** Tries each way of jumping in the queue until one of them works. */
   async function playQueued(index) {
     const ways = [
-      () => store()?.dispatch({ type: 'SET_INDEX', payload: index }),
+      () => {
+        // Radio songs sit behind the queue, not in it. Pointing the queue at
+        // one of those would leave it pointing at nothing.
+        const queued = store()?.getState().queue.items.length ?? 0;
+        if (index < queued) store().dispatch({ type: 'SET_INDEX', payload: index });
+      },
       () => {
         const row = visibleRows()[index];
         (row?.querySelector('ytmusic-play-button-renderer') ?? row?.querySelector('.play-button'))?.click();
