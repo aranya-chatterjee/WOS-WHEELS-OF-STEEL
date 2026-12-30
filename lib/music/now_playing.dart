@@ -16,6 +16,10 @@ class NowPlaying {
     this.canSeek = false,
     this.canSkipNext = false,
     this.canSkipPrevious = false,
+    this.isAd = false,
+    this.id = '',
+    this.sourceId = '',
+    this.canReplay = false,
   });
 
   final String title, artist, album;
@@ -32,7 +36,17 @@ class NowPlaying {
   final double speed;
   final bool canSeek, canSkipNext, canSkipPrevious;
 
-  bool get seekable => canSeek && duration > Duration.zero;
+  /// The music app is playing an advertisement.
+  final bool isAd;
+
+  /// The app's own name for this track, if it gives one.
+  final String id;
+  final String sourceId;
+
+  /// Whether the app can be asked for this track again later.
+  final bool canReplay;
+
+  bool get seekable => !isAd && canSeek && duration > Duration.zero;
 
   Duration positionAt(DateTime now) {
     var p = position;
@@ -55,5 +69,9 @@ class NowPlaying {
     canSeek: canSeek,
     canSkipNext: canSkipNext,
     canSkipPrevious: canSkipPrevious,
+    isAd: isAd,
+    id: id,
+    sourceId: sourceId,
+    canReplay: canReplay,
   );
 }

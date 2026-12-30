@@ -75,7 +75,7 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
   bool _artWaiting = false;
 
   Player get _player => widget.player;
-  bool get _playing => _player.track?.playing ?? false;
+  bool get _playing => (_player.track?.playing ?? false) && !_player.track!.isAd;
 
   @override
   void initState() {
@@ -106,12 +106,13 @@ class _TurntableState extends State<Turntable> with SingleTickerProviderStateMix
 
   void _onPlayer() {
     final t = _player.track;
-    final id = t == null ? null : '${t.title}|${t.artist}|${t.album}';
+    final id = t == null || t.isAd ? null : '${t.title}|${t.artist}|${t.album}';
     if (id != null && _shownTrack != null && id != _shownTrack) {
       _swapTime = 0;
     }
     _shownTrack = id ?? _shownTrack;
-    _loadArt(_player.track?.art);
+    // Keep the last record's cover through an advertisement.
+    if (!(t?.isAd ?? false)) _loadArt(t?.art);
     _wake();
     if (mounted) setState(() {});
   }

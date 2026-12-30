@@ -19,10 +19,13 @@ These always point to the newest version. If a link says "Not Found", that versi
 
 Play a song in your usual music app and it lands on the deck, pulled out of its album sleeve, with the whole screen lit by the cover.
 
+- **Pick your music app** and it starts playing, right from the deck
+- **See what's next** on the record shelf, or what you played earlier
 - **Turn the record** to move through the song
 - **Lift the needle** to pause, and drop it to play from there
 - **Swipe the label** to change track
 - **Watch it glow** in the cover's colours, on the beat of the music
+- **Take a coffee break** when the music app plays an advertisement
 - **Make it yours** with nine decks, ten vinyl pressings and stickers
 
 Wheels of Steel shows and controls music that is already playing in another app. It doesn't stream or download music.

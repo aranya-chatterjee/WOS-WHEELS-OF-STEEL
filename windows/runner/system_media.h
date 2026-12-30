@@ -18,15 +18,23 @@ struct MediaTrack {
   int64_t duration_ms = 0;
   double speed = 1;
   bool playing = false;
+  bool is_ad = false;
+  std::string source_id;
   bool can_seek = false;
   bool can_next = false;
   bool can_previous = false;
+};
+
+struct MediaSource {
+  std::string id;
+  std::string name;
 };
 
 struct MediaSnapshot {
   // False if this version of Windows can't share what is playing.
   bool available = true;
   std::optional<MediaTrack> track;
+  std::vector<MediaSource> sources;  // Music apps we can start.
 };
 
 // Follows and controls whichever app is playing, through the same Windows
@@ -41,6 +49,12 @@ class SystemMedia {
 
   SystemMedia(const SystemMedia&) = delete;
   SystemMedia& operator=(const SystemMedia&) = delete;
+
+  // Only follow this app from now on, or any app if |source| is empty.
+  void Select(std::string source);
+
+  // Gets the app playing, opening it if need be. Call Select first.
+  void Start(std::string source, std::function<void(bool)> done);
 
   // |name| is play, pause, next, previous or seek; |value| is milliseconds.
   void Command(std::string name, int64_t value, std::function<void(bool)> done);

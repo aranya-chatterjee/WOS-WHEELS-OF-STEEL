@@ -30,7 +30,11 @@ final class MediaChannel: NSObject, FlutterStreamHandler {
   }
 
   private func send(_ snapshot: MediaSnapshot) {
-    var event: [String: Any] = ["access": snapshot.access]
+    var event: [String: Any] = [
+      "access": snapshot.access,
+      "sources": snapshot.sources.map { ["id": $0.bundle, "name": $0.name] },
+      "upNext": snapshot.upNext.map { ["id": $0.id, "title": $0.title, "artist": $0.artist] },
+    ]
     if let t = snapshot.track {
       var track: [String: Any] = [
         "title": t.title,
@@ -41,6 +45,10 @@ final class MediaChannel: NSObject, FlutterStreamHandler {
         "duration": Int(t.duration * 1000),
         "playing": t.playing,
         "speed": 1.0,
+        "ad": t.isAd,
+        "id": t.id,
+        "sourceId": t.sourceID,
+        "canReplay": !t.id.isEmpty,
         "canSeek": t.duration > 0,
         "canSkipNext": true,
         "canSkipPrevious": true,
@@ -56,7 +64,21 @@ final class MediaChannel: NSObject, FlutterStreamHandler {
       result(FlutterError(code: "not_ready", message: nil, details: nil))
       return
     }
+    let answer = { (ok: Bool) in
+      result(ok ? nil : FlutterError(code: "refused", message: nil, details: nil))
+    }
     switch call.method {
+    case "select":
+      media.select(call.arguments as? String)
+      result(nil)
+    case "start":
+      media.start(call.arguments as? String ?? "", done: answer)
+    case "playUpNext":
+      media.playUpNext(call.arguments as? String ?? "", done: answer)
+    case "playAgain":
+      let item = call.arguments as? [String: Any] ?? [:]
+      media.playAgain(
+        item["id"] as? String ?? "", in: item["source"] as? String ?? "", done: answer)
     case "requestAccess":
       media.requestAccess { denied in
         // macOS only asks once. After a no, the switch lives in Settings.
@@ -69,9 +91,7 @@ final class MediaChannel: NSObject, FlutterStreamHandler {
         result(nil)
       }
     case "play", "pause", "next", "previous", "seek":
-      media.command(call.method, value: call.arguments as? Int ?? 0) { ok in
-        result(ok ? nil : FlutterError(code: "refused", message: nil, details: nil))
-      }
+      media.command(call.method, value: call.arguments as? Int ?? 0, done: answer)
     default:
       result(FlutterMethodNotImplemented)
     }

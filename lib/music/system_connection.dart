@@ -18,7 +18,24 @@ class SystemConnection implements MusicConnection {
   static MusicUpdate parseUpdate(Map<dynamic, dynamic> e, DateTime now) {
     if (e['access'] != true) return const MusicUpdate(ConnectionStatus.needsAccess);
     final t = e['track'] as Map?;
-    if (t == null) return const MusicUpdate(ConnectionStatus.connected);
+    final sources = [
+      for (final s in (e['sources'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
+        MusicSource(s['id'] as String, s['name'] as String),
+    ];
+    final canSearch = e['canSearch'] == true;
+    if (t == null) {
+      return MusicUpdate(ConnectionStatus.connected, null, sources, const [], canSearch);
+    }
+    final upNext = [
+      for (final q in (e['upNext'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
+        ShelfItem(
+          id: q['id'] as String? ?? '',
+          title: q['title'] as String? ?? '',
+          artist: q['artist'] as String? ?? '',
+          source: t['sourceId'] as String? ?? '',
+          art: q['art'] as Uint8List?,
+        ),
+    ];
     Duration ms(String key) {
       final v = (t[key] as num?)?.toInt() ?? 0;
       return Duration(milliseconds: v < 0 ? 0 : v);
@@ -39,8 +56,15 @@ class SystemConnection implements MusicConnection {
         canSeek: t['canSeek'] == true,
         canSkipNext: t['canSkipNext'] == true,
         canSkipPrevious: t['canSkipPrevious'] == true,
+        isAd: t['ad'] == true,
+        id: t['id'] as String? ?? '',
+        sourceId: t['sourceId'] as String? ?? '',
+        canReplay: t['canReplay'] == true,
         updatedAt: now,
       ),
+      sources,
+      upNext,
+      canSearch,
     );
   }
 
@@ -56,6 +80,22 @@ class SystemConnection implements MusicConnection {
   Future<void> previous() => _commands.invokeMethod('previous');
   @override
   Future<void> seek(Duration position) => _commands.invokeMethod('seek', position.inMilliseconds);
+
+  @override
+  Future<void> select(String? source) => _commands.invokeMethod('select', source);
+  @override
+  Future<void> start(String source) => _commands.invokeMethod('start', source);
+  @override
+  Future<void> playUpNext(ShelfItem item) => _commands.invokeMethod('playUpNext', item.id);
+  @override
+  Future<void> playAgain(ShelfItem item) => _commands.invokeMethod('playAgain', {
+    'id': item.id,
+    'title': item.title,
+    'artist': item.artist,
+    'source': item.source,
+  });
+  @override
+  Future<void> search(String words) => _commands.invokeMethod('search', words);
 
   /// Android only. Keeps the home-screen widget looking like the user's deck.
   static Future<void> setWidgetStyle({required int plinth, required int vinyl, required int ink}) =>

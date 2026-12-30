@@ -81,12 +81,14 @@ class FakePlayer {
 
   std::atomic<bool> ignore_seeks{false};
 
+  void ShowAd() { Load(L"Advertisement", L""); }
+
  private:
-  void Load(const wchar_t* title) {
+  void Load(const wchar_t* title, const wchar_t* artist = L"Test artist") {
     auto display = controls_.DisplayUpdater();
     display.Type(MediaPlaybackType::Music);
     display.MusicProperties().Title(title);
-    display.MusicProperties().Artist(L"Test artist");
+    display.MusicProperties().Artist(artist);
     display.MusicProperties().AlbumTitle(L"Test album");
     InMemoryRandomAccessStream stream;
     DataWriter writer(stream);
@@ -241,6 +243,21 @@ int main() {
     Expect("seeks", [](auto& t) { return Near(t.position_ms, 120000); });
     Send(media, "next");
     Expect("follows a track change", [](auto& t) { return t.title == "Second song"; });
+
+    Send(media, "pause");
+    Expect("pauses before being started", [](auto& t) { return !t.playing; });
+    media.Select("spotify");
+    media.Start("spotify", [](bool) {});
+    Expect("starts the chosen app", [](auto& t) { return t.playing && t.source_id == "spotify"; });
+    media.Select("apple");
+    std::this_thread::sleep_for(700ms);
+    {
+      std::lock_guard<std::mutex> lock(g_mutex);
+      Check("ignores apps that weren't chosen", !g_latest.track && !g_latest.sources.empty());
+    }
+    media.Select("");
+    player->ShowAd();
+    Expect("notices an advertisement", [](auto& t) { return t.is_ad; });
 
     // An app that accepts a seek and ignores it: the deck must be corrected.
     player->ignore_seeks = true;

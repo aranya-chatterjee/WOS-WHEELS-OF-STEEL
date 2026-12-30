@@ -26,6 +26,7 @@ class CoverFinish extends ValueNotifier<CoverMood?> {
   bool _gone = false;
 
   Future<void> _update() async {
+    if (_player.track?.isAd ?? false) return; // Keep the mood through the break.
     final bytes = _player.track?.art;
     if (listEquals(bytes, _seen)) return;
     _seen = bytes;

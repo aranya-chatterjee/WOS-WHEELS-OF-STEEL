@@ -26,6 +26,8 @@ EncodableValue ToEncodable(const MediaTrack& track) {
       {EncodableValue("duration"), EncodableValue(track.duration_ms)},
       {EncodableValue("speed"), EncodableValue(track.speed)},
       {EncodableValue("playing"), EncodableValue(track.playing)},
+      {EncodableValue("ad"), EncodableValue(track.is_ad)},
+      {EncodableValue("sourceId"), EncodableValue(track.source_id)},
       {EncodableValue("canSeek"), EncodableValue(track.can_seek)},
       {EncodableValue("canSkipNext"), EncodableValue(track.can_next)},
       {EncodableValue("canSkipPrevious"), EncodableValue(track.can_previous)},
@@ -113,7 +115,14 @@ void FlutterWindow::StartMedia() {
       [this, window](const flutter::MethodCall<EncodableValue>& call,
                      std::unique_ptr<MethodResult> result) {
         const std::string& name = call.method_name();
-        if (name != "play" && name != "pause" && name != "next" &&
+        const auto* text =
+            call.arguments() ? std::get_if<std::string>(call.arguments()) : nullptr;
+        if (name == "select") {
+          media_->Select(text ? *text : "");
+          result->Success();
+          return;
+        }
+        if (name != "start" && name != "play" && name != "pause" && name != "next" &&
             name != "previous" && name != "seek") {
           result->NotImplemented();
           return;
@@ -125,13 +134,18 @@ void FlutterWindow::StartMedia() {
           value = call.arguments()->LongValue();
         }
         std::shared_ptr<MethodResult> shared = std::move(result);
-        media_->Command(name, value, [this, window, shared](bool ok) {
+        auto finish = [this, window, shared](bool ok) {
           {
             std::lock_guard<std::mutex> lock(media_mutex_);
             finished_.emplace_back(shared, ok);
           }
           ::PostMessage(window, kMediaMessage, 0, 0);
-        });
+        };
+        if (name == "start") {
+          media_->Start(text ? *text : "", finish);
+        } else {
+          media_->Command(name, value, finish);
+        }
       });
 }
 
@@ -170,6 +184,13 @@ void FlutterWindow::SendSnapshot() {
     return;
   }
   EncodableMap map{{EncodableValue("access"), EncodableValue(true)}};
+  flutter::EncodableList sources;
+  for (const MediaSource& source : snapshot.sources) {
+    sources.push_back(EncodableValue(
+        EncodableMap{{EncodableValue("id"), EncodableValue(source.id)},
+                     {EncodableValue("name"), EncodableValue(source.name)}}));
+  }
+  map[EncodableValue("sources")] = EncodableValue(sources);
   if (snapshot.track) {
     map[EncodableValue("track")] = ToEncodable(*snapshot.track);
   }

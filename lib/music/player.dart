@@ -8,7 +8,14 @@ import 'now_playing.dart';
 /// Holds the current track for the UI and sends commands to the active
 /// connection. Changes show immediately, then the music app's next report wins.
 class Player extends ChangeNotifier {
-  Player({required this.demo, this.device, this.clock = DateTime.now}) {
+  Player({
+    required this.demo,
+    this.device,
+    this.clock = DateTime.now,
+    String? source,
+    this.onSourceChosen,
+  }) : _chosen = source {
+    if (source != null) device?.select(source).catchError((Object _) {});
     _use(device ?? demo);
   }
 
@@ -16,6 +23,40 @@ class Player extends ChangeNotifier {
   final MusicConnection? device;
   final MusicConnection demo;
   final DateTime Function() clock;
+
+  /// Lets the choice of music app be remembered between launches.
+  final void Function(String?)? onSourceChosen;
+
+  static const _shelfSize = 20;
+  String? _chosen, _starting;
+  Timer? _startTimeout;
+  List<MusicSource> _sources = const [];
+  List<ShelfItem> _upNext = const [];
+  final List<ShelfItem> _recent = [];
+  bool _canSearch = false;
+
+  /// Music apps the user can pick from.
+  List<MusicSource> get sources => _sources;
+
+  /// The one they picked, or null to follow whatever is playing.
+  MusicSource? get chosen => _sources.where((s) => s.id == _chosen).firstOrNull;
+
+  /// The app being started, until its music arrives.
+  MusicSource? get starting => _sources.where((s) => s.id == _starting).firstOrNull;
+  bool get canSearch => !isDemo && _canSearch;
+
+  /// What plays next, if the music app tells us.
+  List<ShelfItem> get upNext => _upNext;
+
+  /// Records played since the app was opened, latest first, without the current
+  /// one. Kept in memory only.
+  List<ShelfItem> get recent {
+    final t = _track;
+    return [
+      for (final r in _recent)
+        if (t == null || r.title != t.title || r.artist != t.artist) r,
+    ];
+  }
 
   late MusicConnection _active;
   StreamSubscription<MusicUpdate>? _sub;
@@ -48,9 +89,17 @@ class Player extends ChangeNotifier {
     _sub?.cancel();
     _active = c;
     _track = null;
+    _upNext = const [];
+    _recent.clear();
+    _doneStarting();
     _sub = c.updates.listen((u) {
       _status = u.status;
       _track = u.nowPlaying;
+      _sources = u.sources;
+      _upNext = u.upNext;
+      _canSearch = u.canSearch;
+      _remember(u.nowPlaying);
+      if ((u.nowPlaying?.playing ?? false) && u.nowPlaying!.sourceId == _starting) _doneStarting();
       notifyListeners();
     }, onError: (Object _) => _fail('Lost contact with your music app.'));
     notifyListeners();
@@ -61,15 +110,61 @@ class Player extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _send(Future<void> Function() command) async {
+  Future<void> _send(
+    Future<void> Function() command, {
+    String problem = "Your music app didn't respond.",
+  }) async {
     final before = _track;
     try {
       await command();
     } catch (_) {
       if (identical(_track, _guess)) _track = before;
-      _fail("Your music app didn't respond.");
+      _doneStarting();
+      _fail(problem);
     }
   }
+
+  void _remember(NowPlaying? t) {
+    if (t == null || t.isAd || t.title.isEmpty) return;
+    _recent.removeWhere((r) => r.title == t.title && r.artist == t.artist);
+    _recent.insert(
+      0,
+      ShelfItem(
+        // An empty id tells the shelf that this one is only for show.
+        id: t.canReplay ? (t.id.isEmpty ? t.title : t.id) : '',
+        title: t.title,
+        artist: t.artist,
+        source: t.sourceId,
+        art: t.art,
+      ),
+    );
+    if (_recent.length > _shelfSize) _recent.removeLast();
+  }
+
+  void _doneStarting() {
+    _startTimeout?.cancel();
+    _starting = null;
+  }
+
+  /// Follow only [source] and get it playing, or follow anything if null.
+  Future<void> choose(MusicSource? source) async {
+    _chosen = source?.id;
+    onSourceChosen?.call(_chosen);
+    _doneStarting();
+    await _send(() => _active.select(source?.id));
+    if (source == null) return notifyListeners();
+    _starting = source.id;
+    _startTimeout = Timer(const Duration(seconds: 25), () {
+      _starting = null;
+      _fail('${source.name} didn\'t start. Open it, play a song, then come back.');
+    });
+    notifyListeners();
+    await _send(() => _active.start(source.id), problem: "Couldn't open ${source.name}.");
+  }
+
+  Future<void> playUpNext(ShelfItem item) => _send(() => _active.playUpNext(item));
+  Future<void> playAgain(ShelfItem item) => _send(() => _active.playAgain(item));
+  Future<void> search(String words) => _send(() => _active.search(words));
 
   NowPlaying? _guess;
   void _assume({Duration? position, bool? playing}) {
@@ -112,6 +207,7 @@ class Player extends ChangeNotifier {
   @override
   void dispose() {
     _sub?.cancel();
+    _startTimeout?.cancel();
     super.dispose();
   }
 }

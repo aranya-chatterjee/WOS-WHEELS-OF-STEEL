@@ -11,12 +11,25 @@ struct MediaTrack: Equatable {
   var position = 0.0
   var duration = 0.0
   var playing = false
+  var isAd = false
+  /// What the app needs to play this again.
+  var id = ""
+  var sourceID = ""
+}
+
+struct QueuedTrack: Equatable {
+  var id: String
+  var title: String
+  var artist: String
 }
 
 struct MediaSnapshot {
   /// False while the user still has to allow us to talk to a music app.
   var access = true
   var track: MediaTrack?
+  /// Installed music apps.
+  var sources: [ScriptedApp] = []
+  var upNext: [QueuedTrack] = []
 }
 
 enum AutomationAccess {
@@ -25,7 +38,10 @@ enum AutomationAccess {
 
 /// The outside world, so tests can stand in for it.
 protocol MediaHost: AnyObject {
+  func isInstalled(_ bundle: String) -> Bool
   func isRunning(_ bundle: String) -> Bool
+  /// Opens the app without bringing it to the front.
+  func open(_ bundle: String)
   /// May block for as long as the user takes to answer when `ask` is true.
   func access(to bundle: String, ask: Bool) -> AutomationAccess
   /// Runs AppleScript and returns what it printed, or nil if it failed.
@@ -43,6 +59,11 @@ struct ScriptedApp {
   let milliseconds: Bool
   /// Prints the web address of the current cover, or saves it to `path`.
   let artScript: (_ path: String) -> String
+  /// How the app names the current track, for playing it again.
+  let idProperty: String
+  let playAgain: (_ id: String) -> String?
+  /// Prints the coming tracks, for the apps that can say.
+  let queueScript: String?
 
   static let separator = "\u{1F}"
 
@@ -58,6 +79,7 @@ struct ScriptedApp {
       set n to ""
       set a to ""
       set b to ""
+      set u to ""
       try
         set p to player position
       end try
@@ -73,7 +95,10 @@ struct ScriptedApp {
       try
         set b to album of current track
       end try
-      return out & gap & p & gap & d & gap & n & gap & a & gap & b
+      try
+        set u to \(idProperty) of current track
+      end try
+      return out & gap & p & gap & d & gap & n & gap & a & gap & b & gap & u
     end tell
     """
   }
@@ -89,7 +114,15 @@ struct ScriptedApp {
     milliseconds: true,
     artScript: { _ in
       "tell application id \"com.spotify.client\" to return artwork url of current track"
-    })
+    },
+    idProperty: "spotify url",
+    playAgain: { id in
+      guard id.range(of: "^spotify:[a-z]+:[A-Za-z0-9]+$", options: .regularExpression) != nil else {
+        return nil
+      }
+      return "play track \"\(id)\""
+    },
+    queueScript: nil)
 
   static let music = ScriptedApp(
     name: "Apple Music",
@@ -99,15 +132,37 @@ struct ScriptedApp {
     artScript: { path in
       """
       tell application id "com.apple.Music"
-        set picture to raw data of artwork 1 of current track
+        set coverData to raw data of artwork 1 of current track
       end tell
       set handle to open for access (POSIX file "\(path)") with write permission
       set eof of handle to 0
-      write picture to handle
+      write coverData to handle
       close access handle
       return "saved"
       """
-    })
+    },
+    idProperty: "persistent ID",
+    playAgain: { id in
+      guard id.range(of: "^[0-9A-F]+$", options: .regularExpression) != nil else { return nil }
+      return "play (first track of library playlist 1 whose persistent ID is \"\(id)\")"
+    },
+    // With shuffle on, the playlist's order says nothing about what comes next.
+    queueScript: """
+      tell application id "com.apple.Music"
+        set gap to character id 31
+        set out to ""
+        if shuffle enabled then return out
+        set here to index of current track
+        set total to count of tracks of current playlist
+        set finish to here + 10
+        if finish > total then set finish to total
+        repeat with i from here + 1 to finish
+          set t to track i of current playlist
+          set out to out & i & gap & (name of t) & gap & (artist of t) & linefeed
+        end repeat
+        return out
+      end tell
+      """)
 }
 
 /// Follows and controls Spotify and Apple Music on this Mac.
@@ -123,6 +178,7 @@ final class SystemMedia {
     var artKey: String?
     var art: Data?
     var artTries = 0
+    var upNext: [QueuedTrack] = []
   }
 
   private let host: MediaHost
@@ -130,6 +186,7 @@ final class SystemMedia {
   private let queue = DispatchQueue(label: "wheels-of-steel.media")
   private var players: [Player]
   private var current: String?
+  private var selected: String?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
   private var timer: DispatchSourceTimer?
 
@@ -199,6 +256,60 @@ final class SystemMedia {
     }
   }
 
+  /// Only follow this app from now on, or any app if nil.
+  func select(_ bundle: String?) {
+    queue.async { [self] in
+      selected = bundle
+      refresh()
+    }
+  }
+
+  /// Opens the app in the background if need be, asks to control it, and plays.
+  func start(_ bundle: String, done: @escaping (Bool) -> Void) {
+    queue.async { [self] in
+      var ok = false
+      if let app = players.first(where: { $0.app.bundle == bundle })?.app, host.isInstalled(bundle) {
+        if !host.isRunning(bundle) { host.open(bundle) }
+        for _ in 0..<60 where !host.isRunning(bundle) { Thread.sleep(forTimeInterval: 0.25) }
+        if host.access(to: bundle, ask: true) == .allowed {
+          // A freshly opened player can need a moment before it listens.
+          for attempt in 0..<8 where !ok {
+            if attempt > 0 { Thread.sleep(forTimeInterval: 0.75) }
+            ok =
+              host.run(app.command("play")) != nil
+              && host.run(app.stateScript)?.hasPrefix("playing") == true
+          }
+        }
+      }
+      refresh()
+      DispatchQueue.main.async { done(ok) }
+    }
+  }
+
+  func playUpNext(_ id: String, done: @escaping (Bool) -> Void) {
+    queue.async { [self] in
+      var ok = false
+      if let index = Int(id), let app = players.first(where: { $0.app.bundle == current })?.app {
+        ok = host.run(app.command("play track \(index) of current playlist")) != nil
+      }
+      refreshSoon(after: 0.4)
+      DispatchQueue.main.async { done(ok) }
+    }
+  }
+
+  func playAgain(_ id: String, in bundle: String, done: @escaping (Bool) -> Void) {
+    queue.async { [self] in
+      var ok = false
+      if let app = players.first(where: { $0.app.bundle == bundle })?.app,
+        let words = app.playAgain(id), host.isRunning(bundle)
+      {
+        ok = host.run(app.command(words)) != nil
+      }
+      refreshSoon(after: 0.4)
+      DispatchQueue.main.async { done(ok) }
+    }
+  }
+
   /// `name` is play, pause, next, previous or seek; `value` is milliseconds.
   func command(_ name: String, value: Int, done: @escaping (Bool) -> Void) {
     queue.async { [self] in
@@ -230,7 +341,7 @@ final class SystemMedia {
     var reachable = false
     for i in players.indices {
       let bundle = players[i].app.bundle
-      guard host.isRunning(bundle) else {
+      guard host.isRunning(bundle), selected == nil || selected == bundle else {
         players[i].track = nil
         players[i].broadcast = [:]
         continue
@@ -255,7 +366,10 @@ final class SystemMedia {
       ?? candidates.first { $0.app.bundle == current }
       ?? candidates.first
     if let best = best { current = best.app.bundle }
-    let snapshot = MediaSnapshot(access: reachable || !waiting, track: best?.track)
+    let snapshot = MediaSnapshot(
+      access: reachable || !waiting, track: best?.track,
+      sources: players.map { $0.app }.filter { host.isInstalled($0.bundle) },
+      upNext: best?.upNext ?? [])
     DispatchQueue.main.async { [weak self] in self?.onChange(snapshot) }
   }
 
@@ -265,7 +379,7 @@ final class SystemMedia {
     }
     let parts = line.trimmingCharacters(in: .newlines)
       .components(separatedBy: ScriptedApp.separator)
-    guard parts.count == 6, parts[0] != "stopped" else {
+    guard parts.count == 7, parts[0] != "stopped" else {
       player.track = nil
       return
     }
@@ -277,6 +391,9 @@ final class SystemMedia {
     track.title = parts[3]
     track.artist = parts[4]
     track.album = parts[5]
+    track.id = parts[6]
+    track.sourceID = player.app.bundle
+    track.isAd = track.id.hasPrefix("spotify:ad:")
 
     // Music can't always describe a streamed song when asked, but it does
     // announce every song it starts.
@@ -298,6 +415,7 @@ final class SystemMedia {
       player.artKey = key
       player.art = nil
       player.artTries = 0
+      player.upNext = loadQueue(player.app)
     }
     // Covers can turn up a moment after the song.
     if player.art == nil && player.artTries < 3 {
@@ -306,6 +424,14 @@ final class SystemMedia {
     }
     track.art = player.art
     player.track = track
+  }
+
+  private func loadQueue(_ app: ScriptedApp) -> [QueuedTrack] {
+    guard let script = app.queueScript, let answer = host.run(script) else { return [] }
+    return answer.components(separatedBy: .newlines).compactMap { line in
+      let parts = line.components(separatedBy: ScriptedApp.separator)
+      return parts.count == 3 ? QueuedTrack(id: parts[0], title: parts[1], artist: parts[2]) : nil
+    }
   }
 
   private func loadArt(_ app: ScriptedApp) -> Data? {

@@ -3,15 +3,20 @@ package app.wheelsofsteel.wheels_of_steel
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.app.SearchManager
+import android.provider.MediaStore
+import android.view.KeyEvent
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -31,6 +36,21 @@ object MediaBridge {
     private var sessions: List<MediaController> = emptyList()
     private var current: MediaController? = null
 
+    /** The music apps we know how to start, by package. */
+    private val known = linkedMapOf(
+        "com.spotify.music" to "Spotify",
+        "com.apple.android.music" to "Apple Music",
+        "com.google.android.apps.youtube.music" to "YouTube Music",
+    )
+
+    /** Only follow this app, or any app if null. */
+    private var selected: String? = null
+
+    /** The app we are waiting for, so we can press play once it is up. */
+    private var starting: String? = null
+
+    private val queueArt = QueueArt(main) { publish() }
+
     private var artKey: String? = null
     var art: Bitmap? = null
         private set
@@ -44,6 +64,7 @@ object MediaBridge {
     private val callback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = choose()
         override fun onMetadataChanged(metadata: MediaMetadata?) = choose()
+        override fun onQueueChanged(queue: MutableList<MediaSession.QueueItem>?) = publish()
         override fun onSessionDestroyed() = refresh()
     }
 
@@ -97,11 +118,14 @@ object MediaBridge {
 
     /** Prefer what is playing, then what we were already showing, then Android's order. */
     private fun choose() {
-        val usable = sessions.filter { it.metadata != null }
+        val usable = sessions.filter {
+            it.metadata != null && (selected == null || it.packageName == selected)
+        }
         current = usable.firstOrNull { it.sessionToken == current?.sessionToken && playing(it) }
             ?: usable.firstOrNull { playing(it) }
             ?: usable.firstOrNull { it.sessionToken == current?.sessionToken }
             ?: usable.firstOrNull()
+        pressPlayWhenReady()
         loadArt()
         publish()
     }
@@ -132,7 +156,141 @@ object MediaBridge {
         return keys.firstNotNullOfOrNull { k -> m.getText(k)?.toString()?.takeIf(String::isNotBlank) }.orEmpty()
     }
 
-    fun snapshot(c: Context): Map<String, Any?> = mapOf("access" to hasAccess(c), "track" to track(c))
+    fun snapshot(c: Context): Map<String, Any?> = mapOf(
+        "access" to hasAccess(c),
+        "track" to track(c),
+        "sources" to known.filterKeys { installed(c, it) }.map { (id, name) -> mapOf("id" to id, "name" to name) },
+        "upNext" to upNext(c),
+        "canSearch" to (searchTarget(c) != null),
+    )
+
+    private fun installed(c: Context, pkg: String) =
+        runCatching { c.packageManager.getPackageInfo(pkg, 0) }.isSuccess
+
+    /** What the app says comes after the current track. Not every app shares this. */
+    private fun upNext(c: Context): List<Map<String, Any?>> {
+        val session = current ?: return emptyList()
+        val queue = session.queue.orEmpty()
+        val active = session.playbackState?.activeQueueItemId ?: return emptyList()
+        val at = queue.indexOfFirst { it.queueId == active }
+        if (at < 0) return emptyList()
+        return queue.drop(at + 1).take(15).map {
+            val about = it.description
+            mapOf(
+                "id" to it.queueId.toString(),
+                "title" to about.title?.toString().orEmpty(),
+                "artist" to about.subtitle?.toString().orEmpty(),
+                "art" to queueArt.of(c, about),
+            )
+        }.filter { it["title"] != "" }
+    }
+
+    /**
+     * True during an advertisement. Players mark these with a flag that is not
+     * in the framework's own list of keys; Spotify's track address says so too.
+     */
+    val isAd: Boolean
+        get() {
+            val m = current?.metadata ?: return false
+            if (m.getLong("android.media.metadata.ADVERTISEMENT") == 1L) return true
+            val id = m.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty()
+            if (id.startsWith("spotify:")) return id.startsWith("spotify:ad:")
+            return current?.packageName == "com.spotify.music" && title == "Advertisement"
+        }
+
+    fun select(pkg: String?) {
+        selected = pkg
+        starting = null
+        choose()
+    }
+
+    /**
+     * Gets [pkg] playing. A player that is still around only needs a nudge. One
+     * that is fully closed has to be opened, which Android does on screen.
+     */
+    fun start(c: Context, pkg: String): Boolean {
+        val session = sessions.firstOrNull { it.packageName == pkg }
+        if (session != null && session.metadata != null) {
+            session.transportControls.play()
+            return true
+        }
+        if (!installed(c, pkg)) return false
+        starting = pkg
+        val app = c.applicationContext
+        pressPlayKey(app, pkg)
+        main.postDelayed({
+            if (starting == pkg && sessions.none { it.packageName == pkg && playing(it) }) open(app, pkg)
+        }, 2500)
+        main.postDelayed({ if (starting == pkg) starting = null }, 25_000)
+        return true
+    }
+
+    /** The same message a headphone button sends, addressed to one app. */
+    private fun pressPlayKey(c: Context, pkg: String) {
+        val button = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg)
+        val receiver = c.packageManager.queryBroadcastReceivers(button, 0).firstOrNull()?.activityInfo ?: return
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            c.sendBroadcast(
+                Intent(button)
+                    .setComponent(ComponentName(receiver.packageName, receiver.name))
+                    .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY)))
+        }
+    }
+
+    private fun open(c: Context, pkg: String) {
+        val intent = c.packageManager.getLaunchIntentForPackage(pkg) ?: return
+        launch(c, intent)
+    }
+
+    private fun launch(c: Context, intent: Intent): Boolean = try {
+        c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Can't open the music app", e)
+        false
+    }
+
+    private fun pressPlayWhenReady() {
+        val pkg = starting ?: return
+        val session = sessions.firstOrNull { it.packageName == pkg } ?: return
+        if (playing(session)) {
+            starting = null
+        } else if (session.playbackState != null) {
+            starting = null
+            session.transportControls.play()
+        }
+    }
+
+    private fun searchIntent(pkg: String, words: String) =
+        Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .setPackage(pkg)
+            .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            .putExtra(SearchManager.QUERY, words)
+
+    private fun searchTarget(c: Context): String? {
+        val pkg = selected ?: current?.packageName ?: return null
+        val session = sessions.firstOrNull { it.packageName == pkg }
+        val direct = (session?.playbackState?.actions ?: 0) and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L
+        return pkg.takeIf { direct || searchIntent(it, "").resolveActivity(c.packageManager) != null }
+    }
+
+    /** Asks the app to find and play something, opening it only if it must be. */
+    fun search(c: Context, words: String, from: String? = null): Boolean {
+        val pkg = from ?: searchTarget(c) ?: return false
+        val session = sessions.firstOrNull { it.packageName == pkg }
+        val actions = session?.playbackState?.actions ?: 0
+        if (session != null && actions and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L) {
+            session.transportControls.playFromSearch(words, null)
+            return true
+        }
+        return launch(c, searchIntent(pkg, words))
+    }
+
+    fun playUpNext(id: Long): Boolean {
+        val controls = current?.transportControls ?: return false
+        controls.skipToQueueItem(id)
+        return true
+    }
 
     private fun track(c: Context): Map<String, Any?>? {
         val session = current ?: return null
@@ -153,6 +311,11 @@ object MediaBridge {
             "position" to position,
             "duration" to (session.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0),
             "playing" to playing(session),
+            "ad" to isAd,
+            "id" to session.metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty(),
+            "sourceId" to session.packageName,
+            "canReplay" to (searchIntent(session.packageName, "").resolveActivity(c.packageManager) != null ||
+                actions and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L),
             "speed" to speed.toDouble(),
             "canSeek" to (actions and PlaybackState.ACTION_SEEK_TO != 0L),
             "canSkipNext" to (actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L),
@@ -160,15 +323,10 @@ object MediaBridge {
         )
     }
 
-    private fun appName(c: Context, pkg: String): String = when (pkg) {
-        "com.spotify.music" -> "Spotify"
-        "com.apple.android.music" -> "Apple Music"
-        "com.google.android.apps.youtube.music" -> "YouTube Music"
-        else -> runCatching {
-            val pm = c.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-        }.getOrDefault("another app")
-    }
+    private fun appName(c: Context, pkg: String): String = known[pkg] ?: runCatching {
+        val pm = c.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault("another app")
 
     private fun loadArt() {
         val m = current?.metadata

@@ -37,7 +37,7 @@ add_library(system_media STATIC "system_media.cpp" "system_beat.cpp")
 target_compile_features(system_media PRIVATE cxx_std_20)
 target_compile_options(system_media PRIVATE /W4 /WX /EHsc /utf-8)
 target_compile_definitions(system_media PRIVATE "NOMINMAX")
-target_link_libraries(system_media PUBLIC "windowsapp.lib")
+target_link_libraries(system_media PUBLIC "windowsapp.lib" "shell32.lib" "shlwapi.lib" "user32.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE system_media)
 
 # Add dependency libraries and include directories. Add any application-specific

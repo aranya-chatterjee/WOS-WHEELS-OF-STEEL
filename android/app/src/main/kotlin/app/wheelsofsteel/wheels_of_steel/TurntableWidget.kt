@@ -72,6 +72,12 @@ class TurntableWidget : AppWidgetProvider() {
                     if (access) R.string.widget_start_song else R.string.widget_tap_to_connect))
                 return v
             }
+            if (MediaBridge.isAd) {
+                v.setTextViewText(R.id.title, c.getString(R.string.widget_break))
+                v.setTextViewText(R.id.artist, c.getString(R.string.widget_ad))
+                v.setViewVisibility(R.id.controls, View.GONE)
+                return v
+            }
             v.setTextViewText(R.id.title, MediaBridge.title.ifEmpty { c.getString(R.string.widget_untitled) })
             v.setTextViewText(R.id.artist, MediaBridge.artist)
             val playing = MediaBridge.isPlaying

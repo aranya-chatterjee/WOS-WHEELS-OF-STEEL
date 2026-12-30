@@ -5,6 +5,7 @@ import AppKit
 
 final class FakeApp {
   var running = true
+  var id = "spotify:track:abc123"
   var access = AutomationAccess.allowed
   var state = "playing"
   var position = "60,5"  // As printed in much of Europe.
@@ -28,6 +29,10 @@ final class FakeHost: MediaHost {
     return body(apps[bundle]!)
   }
 
+  func isInstalled(_ bundle: String) -> Bool { true }
+
+  func open(_ bundle: String) { change(bundle) { $0.running = true } }
+
   func isRunning(_ bundle: String) -> Bool { change(bundle) { $0.running } }
 
   func access(to bundle: String, ask: Bool) -> AutomationAccess {
@@ -47,9 +52,12 @@ final class FakeHost: MediaHost {
         try? art.write(to: URL(fileURLWithPath: path))
         return "saved\n"
       }
+      if script.contains("shuffle enabled") {
+        return "4\u{1F}Coming up\u{1F}Artist\n5\u{1F}And then\u{1F}Artist\n\n"
+      }
       if script.contains("character id 31") {
         let about = app.knowsTrack ? [app.title, "Artist", "Album"] : ["", "", ""]
-        return ([app.state, app.position, app.duration] + about).joined(separator: "\u{1F}") + "\n"
+        return ([app.state, app.position, app.duration] + about + [app.id]).joined(separator: "\u{1F}") + "\n"
       }
       let words = script.components(separatedBy: "\" to ")[1]
       app.log.append(words)
@@ -74,6 +82,10 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--scripts" {
       "play": app.command("play"), "pause": app.command("pause"),
       "next": app.command("next track"), "previous": app.command("previous track"),
       "seek": app.command("set player position to 12.050"),
+      "again": app.command(app.playAgain(app.name == "Spotify" ? "spotify:track:abc" : "ABCD12")!),
+      "queue": app.queueScript ?? app.command("play"),
+      "upnext": app.queueScript == nil
+        ? app.command("play") : app.command("play track 2 of current playlist"),
     ]
     for (name, text) in scripts {
       let file = folder.appendingPathComponent("\(app.bundle)-\(name).applescript")
@@ -98,6 +110,11 @@ func wait(_ seconds: Double, until done: () -> Bool) -> Bool {
 func expect(_ what: String, _ test: @escaping (MediaSnapshot) -> Bool) {
   let ok = wait(10) { latest.map(test) ?? false }
   print(ok ? "ok    \(what)" : "FAIL  \(what)\n      \(String(describing: latest))")
+  if !ok { failures += 1 }
+}
+
+func check(_ what: String, _ ok: Bool) {
+  print("\(ok ? "ok    " : "FAIL  ")\(what)")
   if !ok { failures += 1 }
 }
 
@@ -153,6 +170,35 @@ expect("switches to the app that is playing, using its announcement") {
   $0.track?.source == "Apple Music" && $0.track?.title == "Streamed"
     && $0.track?.duration == 180 && $0.track?.art == Data("sleeve".utf8)
 }
+expect("lists what comes next") { $0.upNext.map { $0.title } == ["Coming up", "And then"] }
+var done: Bool?
+media!.playUpNext("5") { done = $0 }
+_ = wait(5) { done != nil }
+check("plays from the queue", host.change(musicID) { $0.log.last } == "play track 5 of current playlist")
+
+// Back to Spotify only, which is playing an advertisement.
+host.change(spotifyID) {
+  $0.state = "playing"
+  $0.id = "spotify:ad:xyz"
+}
+media!.select(spotifyID)
+expect("follows only the chosen app, and notices the ad") {
+  $0.track?.source == "Spotify" && $0.track?.isAd == true
+}
+done = nil
+media!.playAgain("spotify:track:x\" to quit", in: spotifyID) { done = $0 }
+_ = wait(5) { done != nil }
+check("refuses a track address that isn't one", done == false)
+media!.select(nil)
+host.change(musicID) {
+  $0.running = false
+  $0.state = "paused"
+}
+expect("offers both apps") { $0.sources.count == 2 }
+done = nil
+media!.start(musicID) { done = $0 }
+_ = wait(20) { done != nil }
+check("opens an app and plays", done == true && host.isRunning(musicID))
 host.change(musicID) { $0.running = false }
 host.change(spotifyID) { $0.running = false }
 expect("clears the deck when the apps quit") { $0.access && $0.track == nil }

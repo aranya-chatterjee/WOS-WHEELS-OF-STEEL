@@ -2,6 +2,18 @@ import AppKit
 
 /// Talks to the real music apps.
 final class MacMediaHost: MediaHost {
+  func isInstalled(_ bundle: String) -> Bool {
+    NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil
+  }
+
+  func open(_ bundle: String) {
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return }
+    let quietly = NSWorkspace.OpenConfiguration()
+    quietly.activates = false
+    quietly.hides = true
+    NSWorkspace.shared.openApplication(at: url, configuration: quietly)
+  }
+
   func isRunning(_ bundle: String) -> Bool {
     !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty
   }

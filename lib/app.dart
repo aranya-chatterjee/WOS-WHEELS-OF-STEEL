@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'deck/ad_break.dart';
 import 'deck/cover_finish.dart';
 import 'deck/deck_style.dart';
 import 'deck/plinth_painter.dart';
@@ -13,7 +14,10 @@ import 'glow/beat_feed.dart';
 import 'glow/choose_glow.dart';
 import 'glow/glow.dart';
 import 'music/music_connection.dart';
+import 'music/now_playing.dart';
 import 'music/player.dart';
+import 'shelf.dart';
+import 'source_sheet.dart';
 import 'style_sheet.dart';
 import 'style_store.dart';
 
@@ -127,12 +131,48 @@ class _DeckScreenState extends State<DeckScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final deck = Turntable(
+    final turntable = Turntable(
       player: widget.player,
       style: widget.style,
       preview: _preview,
       onRefused: _say,
     );
+    // The deck stays put underneath, so the record is still there after the ad.
+    final deck = ListenableBuilder(
+      listenable: widget.player,
+      builder: (context, _) {
+        final ad = widget.player.track?.isAd ?? false;
+        final fade = MediaQuery.disableAnimationsOf(context) ? 0 : 450;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
+              ignoring: ad,
+              child: AnimatedOpacity(
+                opacity: ad ? 0 : 1,
+                duration: Duration(milliseconds: fade),
+                child: turntable,
+              ),
+            ),
+            AnimatedSwitcher(
+              duration: Duration(milliseconds: fade),
+              transitionBuilder: (child, a) => FadeTransition(
+                opacity: a,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, .25),
+                    end: Offset.zero,
+                  ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)),
+                  child: child,
+                ),
+              ),
+              child: ad ? AdBreak(accent: widget.style.finish.accent) : const SizedBox.shrink(),
+            ),
+          ],
+        );
+      },
+    );
+    final shelf = RecordShelf(player: widget.player);
     final panel = ListenableBuilder(
       listenable: widget.player,
       builder: (context, _) => _Panel(
@@ -187,8 +227,16 @@ class _DeckScreenState extends State<DeckScreen> {
                               flex: 2,
                               child: Center(
                                 child: SingleChildScrollView(
-                                  padding: const EdgeInsets.fromLTRB(8, 8, 28, 8),
-                                  child: panel,
+                                  child: Column(
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(24, 8, 28, 16),
+                                        child: panel,
+                                      ),
+                                      shelf,
+                                      const SizedBox(height: 12),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -209,10 +257,13 @@ class _DeckScreenState extends State<DeckScreen> {
                               maxWidth: 520,
                             ),
                             child: SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+                              padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
                               child: panel,
                             ),
                           ),
+                          // On very short screens the deck and buttons come first.
+                          if (box.maxHeight > 560) shelf,
+                          const SizedBox(height: 14),
                         ],
                       );
                     },
@@ -234,7 +285,7 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 8, 12, 0),
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
     child: Row(
       children: [
         Expanded(
@@ -242,14 +293,37 @@ class _TopBar extends StatelessWidget {
             listenable: player,
             builder: (context, _) {
               final source = player.track?.source ?? '';
-              return Text(
-                player.isDemo
-                    ? 'Demo'
-                    : source.isEmpty
-                    ? 'Wheels of Steel'
-                    : 'From $source',
-                style: const TextStyle(fontSize: 16),
-                overflow: TextOverflow.ellipsis,
+              final label = player.isDemo
+                  ? 'Demo'
+                  : player.starting != null
+                  ? 'Starting ${player.starting!.name}...'
+                  : source.isNotEmpty
+                  ? 'From $source'
+                  : player.chosen?.name ?? 'Wheels of Steel';
+              const style = TextStyle(fontSize: 16);
+              if (player.isDemo || player.sources.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Text(label, style: style, overflow: TextOverflow.ellipsis),
+                );
+              }
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: Tooltip(
+                  message: 'Choose where to play from',
+                  child: TextButton(
+                    onPressed: () => showSourceSheet(context, player),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(label, style: style, overflow: TextOverflow.ellipsis),
+                        ),
+                        const Icon(Icons.expand_more),
+                      ],
+                    ),
+                  ),
+                ),
               );
             },
           ),
@@ -277,7 +351,8 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!player.isDemo && player.status == ConnectionStatus.needsAccess) return _access();
     final t = player.track;
-    if (t == null) return _empty();
+    if (t == null) return _empty(context);
+    if (t.isAd) return _ad(t);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,21 +443,63 @@ class _Panel extends StatelessWidget {
     ],
   );
 
-  Widget _empty() => Column(
+  Widget _ad(NowPlaying t) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text('Nothing playing', style: _headline),
+      const Text('Time for a break', style: _headline),
       const SizedBox(height: 8),
       Text(
-        defaultTargetPlatform == TargetPlatform.macOS
-            ? 'Start a song in the Spotify or Music app and it will land on the deck.'
-            : 'Start a song in your music app and it will land on the deck.',
+        '${t.source.isEmpty ? 'Your music app' : t.source} is playing an advertisement. '
+        'Your record will be back in a moment.',
         style: _body,
       ),
       const SizedBox(height: 12),
-      TextButton(onPressed: player.useDemo, child: const Text('Try the demo')),
+      _Time(player: player, preview: preview),
     ],
   );
+
+  Widget _empty(BuildContext context) {
+    final starting = player.starting, sources = player.sources;
+    if (starting != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Starting ${starting.name}', style: _headline),
+          const SizedBox(height: 8),
+          const Text('If the app opens, come back here once your music is playing.', style: _body),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(sources.isEmpty ? 'Nothing playing' : 'Pick your music', style: _headline),
+        const SizedBox(height: 8),
+        Text(
+          sources.isEmpty
+              ? 'Start a song in your music app and it will land on the deck.'
+              : 'Choose an app and it picks up where you left off.',
+          style: _body,
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final s in sources)
+              FilledButton(onPressed: () => player.choose(s), child: Text(s.name)),
+            if (player.canSearch)
+              IconButton.outlined(
+                onPressed: () => showSourceSheet(context, player),
+                tooltip: 'Play a song, artist or album',
+                icon: const Icon(Icons.search),
+              ),
+            TextButton(onPressed: player.useDemo, child: const Text('Try the demo')),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class _Time extends StatefulWidget {

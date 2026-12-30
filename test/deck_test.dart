@@ -39,6 +39,16 @@ class FakeConnection implements MusicConnection {
   Future<void> previous() => _do('previous');
   @override
   Future<void> seek(Duration p) => _do('seek ${p.inSeconds}');
+  @override
+  Future<void> select(String? s) => _do('select $s');
+  @override
+  Future<void> start(String s) => _do('start $s');
+  @override
+  Future<void> playUpNext(ShelfItem i) => _do('up next ${i.id}');
+  @override
+  Future<void> playAgain(ShelfItem i) => _do('again ${i.title}');
+  @override
+  Future<void> search(String w) => _do('search $w');
 }
 
 final start = DateTime(2026);

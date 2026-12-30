@@ -2,6 +2,9 @@
 
 #include <windows.h>
 
+#include <shellapi.h>
+#include <shlwapi.h>
+
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
@@ -50,6 +53,7 @@ bool Contains(const std::wstring& text, const wchar_t* part) {
 }
 
 struct App {
+  std::string id;  // Empty for apps we don't know how to start.
   std::wstring name;
   bool dedicated;  // A music app, rather than a browser or video player.
 };
@@ -58,24 +62,24 @@ App IdentifyApp(const winrt::hstring& id) {
   std::wstring lower(id);
   std::transform(lower.begin(), lower.end(), lower.begin(),
                  [](wchar_t c) { return static_cast<wchar_t>(towlower(c)); });
-  if (Contains(lower, L"spotify")) return {L"Spotify", true};
-  if (Contains(lower, L"applemusic")) return {L"Apple Music", true};
+  if (Contains(lower, L"spotify")) return {"spotify", L"Spotify", true};
+  if (Contains(lower, L"applemusic")) return {"apple", L"Apple Music", true};
   // YouTube Music installed as an app from Chrome or Edge.
   if (Contains(lower, L"cinhimbnkkaeohfgghhklpknlkffjgod") ||
       Contains(lower, L"music.youtube")) {
-    return {L"YouTube Music", true};
+    return {"youtube", L"YouTube Music", true};
   }
-  if (Contains(lower, L"msedge")) return {L"Edge", false};
-  if (Contains(lower, L"chrome")) return {L"Chrome", false};
+  if (Contains(lower, L"msedge")) return {"browser", L"Edge", false};
+  if (Contains(lower, L"chrome")) return {"browser", L"Chrome", false};
   if (Contains(lower, L"firefox") || lower == L"308046b0af4a39cb") {
-    return {L"Firefox", false};
+    return {"browser", L"Firefox", false};
   }
-  if (Contains(lower, L"brave")) return {L"Brave", false};
-  if (Contains(lower, L"opera")) return {L"Opera", false};
+  if (Contains(lower, L"brave")) return {"browser", L"Brave", false};
+  if (Contains(lower, L"opera")) return {"browser", L"Opera", false};
   try {
     auto info = winrt::Windows::ApplicationModel::AppInfo::GetFromAppUserModelId(id);
     std::wstring name(info.DisplayInfo().DisplayName());
-    if (!name.empty()) return {name, false};
+    if (!name.empty()) return {"", name, false};
   } catch (winrt::hresult_error const&) {
     // Not a Store app, or an older Windows 10.
   }
@@ -83,7 +87,53 @@ App IdentifyApp(const winrt::hstring& id) {
   if (lower.size() > 4 && lower.compare(lower.size() - 4, 4, L".exe") == 0) {
     name.resize(name.size() - 4);
   }
-  return {name.empty() ? L"another app" : name, false};
+  return {"", name.empty() ? L"another app" : name, false};
+}
+
+struct Launcher {
+  const char* id;
+  const char* name;
+  const wchar_t* address;
+};
+
+// Apple Music has no web address of its own, so it is opened by its app id.
+constexpr Launcher kLaunchers[] = {
+    {"spotify", "Spotify", L"spotify:"},
+    {"apple", "Apple Music",
+     L"shell:AppsFolder\\AppleInc.AppleMusicWin_nzyj5cx40ttqa!App"},
+    {"youtube", "YouTube Music", L"https://music.youtube.com"},
+};
+
+bool IsInstalled(const Launcher& app) {
+  const std::string id = app.id;
+  if (id == "spotify") {
+    DWORD size = 0;
+    return ::AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_COMMAND, L"spotify", nullptr,
+                               nullptr, &size) == S_FALSE;
+  }
+  if (id == "apple") {
+    try {
+      return winrt::Windows::ApplicationModel::AppInfo::GetFromAppUserModelId(
+                 L"AppleInc.AppleMusicWin_nzyj5cx40ttqa!App") != nullptr;
+    } catch (winrt::hresult_error const&) {
+      return false;
+    }
+  }
+  return true;  // Only needs a browser.
+}
+
+std::vector<MediaSource> InstalledSources() {
+  std::vector<MediaSource> found;
+  for (const Launcher& app : kLaunchers) {
+    if (IsInstalled(app)) found.push_back({app.id, app.name});
+  }
+  return found;
+}
+
+// YouTube Music usually runs in a browser, which is all Windows can tell us.
+bool Matches(const App& app, const std::string& source) {
+  return source.empty() || app.id == source ||
+         (source == "youtube" && app.id == "browser");
 }
 
 std::shared_ptr<const std::vector<uint8_t>> ReadArt(
@@ -117,6 +167,12 @@ struct Signals {
   std::condition_variable wake;
   bool stop = false;
   bool sessions_changed = true;
+  std::string selected;
+  std::string starting;  // Press play once this app turns up.
+  std::chrono::steady_clock::time_point give_up;
+  // When to press the keyboard's play key instead, for players that stay
+  // unknown to Windows until they have played something. Zero once done.
+  std::chrono::steady_clock::time_point nudge;
   bool changed = false;
   std::deque<Request> requests;
 
@@ -158,6 +214,27 @@ class SystemMedia::Worker {
     thread_.join();
   }
 
+  void Select(std::string source) {
+    {
+      std::lock_guard<std::mutex> lock(signals_->mutex);
+      signals_->selected = std::move(source);
+      signals_->starting.clear();
+      signals_->changed = true;
+    }
+    signals_->wake.notify_one();
+  }
+
+  void WaitFor(std::string source) {
+    {
+      std::lock_guard<std::mutex> lock(signals_->mutex);
+      signals_->starting = std::move(source);
+      signals_->give_up = std::chrono::steady_clock::now() + 25s;
+      signals_->nudge = std::chrono::steady_clock::now() + 7s;
+      signals_->changed = true;
+    }
+    signals_->wake.notify_one();
+  }
+
   void Add(Request request) {
     {
       std::lock_guard<std::mutex> lock(signals_->mutex);
@@ -189,6 +266,7 @@ class SystemMedia::Worker {
   }
 
   void Loop() {
+    sources_ = InstalledSources();
     for (;;) {
       std::deque<Request> requests;
       bool sessions = false;
@@ -207,8 +285,16 @@ class SystemMedia::Worker {
         sessions = std::exchange(signals_->sessions_changed, false);
         signals_->changed = false;
         requests.swap(signals_->requests);
+        selected_ = signals_->selected;
+        if (std::chrono::steady_clock::now() > signals_->give_up) signals_->starting.clear();
+        starting_ = signals_->starting;
+        nudge_ = signals_->nudge;
       }
       if (sessions) FindPlayers();
+      if (!starting_.empty()) {
+        PressPlay();
+        Nudge();
+      }
       for (auto& request : requests) {
         request.done(Perform(request.name, request.value));
       }
@@ -243,6 +329,49 @@ class SystemMedia::Worker {
     } catch (winrt::hresult_error const&) {
       // An app closed while we were looking. Windows reports the new list.
     }
+  }
+
+  // Plays the app we are starting, once it has something to play.
+  void PressPlay() {
+    for (auto const& player : players_) {
+      if (!Matches(player->app, starting_)) continue;
+      try {
+        const auto info = player->session.GetPlaybackInfo();
+        if (info.PlaybackStatus() != Status::Playing) {
+          if (!info.Controls().IsPlayEnabled()) continue;
+          Finish(player->session.TryPlayAsync());
+        }
+        std::lock_guard<std::mutex> lock(signals_->mutex);
+        signals_->starting.clear();
+        return;
+      } catch (winrt::hresult_error const&) {
+        // Not ready yet. We are woken again when it changes.
+      }
+    }
+  }
+
+  void Nudge() {
+    // A web page has to be clicked first, so the key can't help there.
+    if (nudge_ == std::chrono::steady_clock::time_point{} || starting_ == "youtube") return;
+    if (std::chrono::steady_clock::now() < nudge_) {
+      if (!recheck_ || *recheck_ > nudge_) recheck_ = nudge_;
+      return;
+    }
+    {
+      std::lock_guard<std::mutex> lock(signals_->mutex);
+      signals_->nudge = {};
+      if (signals_->starting.empty()) return;  // It started by itself.
+    }
+    // The key goes to whichever player is active, so never press it while
+    // something is playing: that would pause it.
+    for (auto const& player : players_) {
+      if (player->playing) return;
+    }
+    INPUT keys[2] = {};
+    keys[0].type = keys[1].type = INPUT_KEYBOARD;
+    keys[0].ki.wVk = keys[1].ki.wVk = VK_MEDIA_PLAY_PAUSE;
+    keys[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    ::SendInput(2, keys, sizeof(INPUT));
   }
 
   void Refresh(Player& player) {
@@ -286,6 +415,7 @@ class SystemMedia::Worker {
     int best_score = -1;
     for (auto const& player : players_) {
       Refresh(*player);
+      if (!Matches(player->app, selected_)) continue;
       if (player->title.empty() && player->artist.empty()) continue;
       const int score = (player->playing ? 4 : 0) + (player->app.dedicated ? 2 : 0) +
                         (player->id == current_id_ ? 1 : 0);
@@ -301,6 +431,7 @@ class SystemMedia::Worker {
   void Publish() {
     Choose();
     MediaSnapshot snapshot;
+    snapshot.sources = sources_;
     if (current_) {
       try {
         snapshot.track = Describe(*current_);
@@ -319,6 +450,13 @@ class SystemMedia::Worker {
     track.source = winrt::to_string(player.app.name);
     track.art = player.art;
     track.playing = player.playing;
+    track.source_id = player.app.id == "browser" ? "youtube" : player.app.id;
+    // Windows has no flag for advertisements. Spotify gives them no artist but
+    // itself, and one of these titles.
+    track.is_ad = player.app.id == "spotify" &&
+                  (player.artist.empty() || player.artist == L"Spotify") &&
+                  (player.title == L"Advertisement" || player.title == L"Spotify" ||
+                   player.title == L"Spotify Free");
 
     const auto info = player.session.GetPlaybackInfo();
     if (const auto rate = info.PlaybackRate(); rate && rate.Value() > 0) {
@@ -375,6 +513,10 @@ class SystemMedia::Worker {
   Manager::SessionsChanged_revoker on_sessions_;
   std::vector<std::unique_ptr<Player>> players_;
   Player* current_ = nullptr;
+  std::string selected_;
+  std::string starting_;
+  std::chrono::steady_clock::time_point nudge_;
+  std::vector<MediaSource> sources_;
   winrt::hstring current_id_;
   std::optional<std::chrono::steady_clock::time_point> recheck_;
   std::thread thread_;  // Last, so everything above exists before it starts.
@@ -384,6 +526,27 @@ SystemMedia::SystemMedia(std::function<void(const MediaSnapshot&)> on_change)
     : worker_(std::make_unique<Worker>(std::move(on_change))) {}
 
 SystemMedia::~SystemMedia() = default;
+
+void SystemMedia::Select(std::string source) { worker_->Select(std::move(source)); }
+
+void SystemMedia::Start(std::string source, std::function<void(bool)> done) {
+  for (const Launcher& app : kLaunchers) {
+    if (source != app.id) continue;
+    // A player that is already open only needs to be told to play.
+    worker_->Add({"play", 0, [this, source, address = app.address, done](bool ok) {
+                    bool opened = ok;
+                    if (!ok) {
+                      worker_->WaitFor(source);
+                      opened = reinterpret_cast<INT_PTR>(::ShellExecuteW(
+                                   nullptr, L"open", address, nullptr, nullptr,
+                                   SW_SHOWMINNOACTIVE)) > 32;
+                    }
+                    done(opened);
+                  }});
+    return;
+  }
+  done(false);
+}
 
 void SystemMedia::Command(std::string name, int64_t value,
                           std::function<void(bool)> done) {

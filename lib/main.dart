@@ -15,8 +15,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // A browser reports the phone it runs on, but can't reach its music.
   final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  final prefs = await SharedPreferences.getInstance();
   final style = StyleStore(
-    await SharedPreferences.getInstance(),
+    prefs,
     // Android has to ask before it can hear the music, so it starts calm.
     defaultGlow: android ? GlowMode.calm : GlowMode.beat,
     onChanged: android
@@ -33,6 +34,8 @@ Future<void> main() async {
   final player = Player(
     demo: DemoConnection(covers: drawDemoCovers()),
     device: android || windows || macos ? SystemConnection() : null,
+    source: prefs.getString('source'),
+    onSourceChosen: (id) => id == null ? prefs.remove('source') : prefs.setString('source', id),
   );
   if (kIsWeb) player.play(); // The web version is a showcase, so start spinning.
   runApp(

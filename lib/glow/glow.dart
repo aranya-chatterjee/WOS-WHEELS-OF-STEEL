@@ -59,7 +59,11 @@ class _GlowState extends State<Glow> with SingleTickerProviderStateMixin, Widget
   double _beatTarget = 0, _beat = 0, _dropTarget = 0, _drop = 0;
   late Color _first = widget.colors.$1, _second = widget.colors.$2;
 
-  bool get _on => widget.mode != GlowMode.off && (widget.player.track?.playing ?? false);
+  bool get _on => widget.mode != GlowMode.off && _playing;
+  bool get _playing {
+    final t = widget.player.track;
+    return t != null && t.playing && !t.isAd;
+  }
 
   @override
   void initState() {
