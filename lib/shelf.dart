@@ -7,24 +7,65 @@ import 'package:material_ui/material_ui.dart';
 import 'music/music_connection.dart';
 import 'music/player.dart';
 
-/// The records that play next, held like a hand of cards. When the music app
-/// keeps its queue to itself, the hand holds what played earlier instead.
-class RecordShelf extends StatelessWidget {
-  const RecordShelf({super.key, required this.player});
+/// Records to flick through: what plays next, or what played earlier when the
+/// music app keeps its queue to itself.
+(String, List<ShelfItem>) shelfOf(Player player) =>
+    player.upNext.isNotEmpty ? ('Up next', player.upNext) : ('Played earlier', player.recent);
+
+/// Fans the records out over the deck, like a hand of cards.
+Future<void> showRecords(BuildContext context, Player player) => showGeneralDialog(
+  context: context,
+  barrierDismissible: true,
+  barrierLabel: 'Close the records',
+  barrierColor: const Color(0xB3100C14),
+  transitionDuration: const Duration(milliseconds: 220),
+  transitionBuilder: (context, a, _, child) => FadeTransition(opacity: a, child: child),
+  pageBuilder: (context, _, _) => _RecordsPage(player: player),
+);
+
+class _RecordsPage extends StatelessWidget {
+  const _RecordsPage({required this.player});
   final Player player;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: player,
     builder: (context, _) {
-      final next = player.upNext, coming = next.isNotEmpty;
-      final items = coming ? next : player.recent;
-      if (items.isEmpty) return const SizedBox.shrink();
+      final (label, items) = shelfOf(player);
+      final coming = player.upNext.isNotEmpty;
       final locked = player.track?.isAd ?? false;
-      return RecordHand(
-        items: items,
-        label: coming ? 'Up next' : 'Played earlier',
-        onPlay: locked ? null : (item) => coming ? player.playUpNext(item) : player.playAgain(item),
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.pop(context),
+        onVerticalDragEnd: (d) {
+          if ((d.primaryVelocity ?? 0) > 300) Navigator.pop(context);
+        },
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            child: Align(
+              alignment: const Alignment(0, .8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: DefaultTextStyle.merge(
+                  style: const TextStyle(color: Color(0xFFFFFBF2)),
+                  child: items.isEmpty
+                      ? const Text('No records yet', style: TextStyle(fontSize: 18))
+                      : RecordHand(
+                          items: items,
+                          label: label,
+                          onPlay: locked
+                              ? null
+                              : (item) {
+                                  coming ? player.playUpNext(item) : player.playAgain(item);
+                                  Navigator.pop(context);
+                                },
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
       );
     },
   );
@@ -38,17 +79,17 @@ class RecordHand extends StatefulWidget {
   final String label;
   final ValueChanged<ShelfItem>? onPlay;
 
-  static const height = 168.0;
+  static const height = 330.0;
 
   @override
   State<RecordHand> createState() => _RecordHandState();
 }
 
 class _RecordHandState extends State<RecordHand> with TickerProviderStateMixin {
-  static const _card = 92.0, _radius = 700.0, _step = 4.4 * math.pi / 180;
+  static const _card = 148.0, _radius = 900.0, _step = 5 * math.pi / 180;
 
   /// Pixels of drag that move the hand on by one record.
-  static const _perCard = 58.0;
+  static const _perCard = 84.0;
 
   /// Which record is in focus; fractions are on the way between two.
   late final _at = AnimationController.unbounded(vsync: this)..addListener(_tick);
@@ -141,27 +182,30 @@ class _RecordHandState extends State<RecordHand> with TickerProviderStateMixin {
           onHorizontalDragEnd: _release,
           onHorizontalDragCancel: () => _goTo(_focus),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 28),
                 child: ExcludeSemantics(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
+                  child: Column(
                     children: [
+                      Text(widget.label, style: const TextStyle(fontSize: 16)),
+                      const SizedBox(height: 2),
                       Text(
-                        widget.label,
-                        style: const TextStyle(fontFamily: 'BagelFatOne', fontSize: 18),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          focused.title,
-                          style: const TextStyle(fontSize: 15),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        focused.title,
+                        style: const TextStyle(
+                          fontFamily: 'BagelFatOne',
+                          fontSize: 28,
+                          height: 1.1,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        focused.artist,
+                        style: const TextStyle(fontSize: 15),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -186,7 +230,7 @@ class _RecordHandState extends State<RecordHand> with TickerProviderStateMixin {
     final at = _at.value, open = Curves.easeOutBack.transform(_open.value);
     // The focus slides across as you go, so the hand always fills the space.
     final along = _last == 0 ? .5 : (at / _last).clamp(0.0, 1.0);
-    final side = math.min(.5, 92 / width);
+    final side = math.min(.5, 116 / width);
     final focusX = width * (_last == 0 ? .5 : side + (1 - 2 * side) * along);
     final visible = [
       for (var i = 0; i <= _last; i++)
@@ -204,9 +248,9 @@ class _RecordHandState extends State<RecordHand> with TickerProviderStateMixin {
     final lift = Curves.easeOut.transform(near) * open.clamp(0.0, 1.0);
     final angle = rel * _step * open;
     // Neighbours make room for the record in focus.
-    final room = rel.clamp(-1.0, 1.0) * 16 * open;
+    final room = rel.clamp(-1.0, 1.0) * 26 * open;
     final x = focusX + math.sin(angle) * _radius + room;
-    final y = (1 - math.cos(angle)) * _radius - lift * 14 + 24;
+    final y = (1 - math.cos(angle)) * _radius - lift * 24 + 46;
     return Positioned(
       key: ValueKey(i),
       left: x - _card / 2,
@@ -276,7 +320,7 @@ class _Sleeve extends StatelessWidget {
                     ? Image.memory(
                         art,
                         fit: BoxFit.cover,
-                        cacheWidth: 300,
+                        cacheWidth: 480,
                         gaplessPlayback: true,
                         errorBuilder: (_, _, _) => _title(color),
                       )

@@ -53,6 +53,10 @@ void main() {
         ShelfItem(id: '42', title: 'After that'),
       ]),
     );
+    // The screen stays clear until you ask for the records.
+    expect(find.byType(RecordHand), findsNothing);
+    await tester.ensureVisible(find.byTooltip('Up next'));
+    await tester.tap(find.byTooltip('Up next'));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     expect(find.text('Up next'), findsOneWidget);
     // Tapping one at the side brings it to the front; tapping again plays it.
@@ -62,7 +66,11 @@ void main() {
     expect(c.log, isEmpty);
     await tester.tap(card.last);
     expect(c.log, ['up next 42']);
-    // Flicking right goes back to the first.
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.byType(RecordHand), findsNothing);
+    await tester.tap(find.byTooltip('Up next'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    // Flicking the other way stops at the first.
     await tester.fling(find.byType(RecordHand), const Offset(120, 0), 600);
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     await tester.tap(find.descendant(of: find.byType(Stack), matching: find.text('Next one')).last);

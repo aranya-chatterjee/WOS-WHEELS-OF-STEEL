@@ -172,7 +172,6 @@ class _DeckScreenState extends State<DeckScreen> {
         );
       },
     );
-    final shelf = RecordShelf(player: widget.player);
     final panel = ListenableBuilder(
       listenable: widget.player,
       builder: (context, _) => _Panel(
@@ -227,16 +226,8 @@ class _DeckScreenState extends State<DeckScreen> {
                               flex: 2,
                               child: Center(
                                 child: SingleChildScrollView(
-                                  child: Column(
-                                    children: [
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(24, 8, 28, 16),
-                                        child: panel,
-                                      ),
-                                      shelf,
-                                      const SizedBox(height: 12),
-                                    ],
-                                  ),
+                                  padding: const EdgeInsets.fromLTRB(8, 8, 28, 8),
+                                  child: panel,
                                 ),
                               ),
                             ),
@@ -257,12 +248,10 @@ class _DeckScreenState extends State<DeckScreen> {
                               maxWidth: 520,
                             ),
                             child: SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+                              padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
                               child: panel,
                             ),
                           ),
-                          // On very short screens the deck and buttons come first.
-                          if (box.maxHeight > 600) shelf else const SizedBox(height: 14),
                         ],
                       );
                     },
@@ -365,8 +354,20 @@ class _Panel extends StatelessWidget {
         const SizedBox(height: 4),
         Text(t.artist, style: _body, maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 12),
-        _Time(player: player, preview: preview),
-        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _Time(player: player, preview: preview),
+            ),
+            if (shelfOf(player).$2.isNotEmpty)
+              IconButton(
+                onPressed: () => showRecords(context, player),
+                tooltip: shelfOf(player).$1,
+                icon: const Icon(Icons.queue_music, size: 28),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -402,7 +403,7 @@ class _Panel extends StatelessWidget {
           if (player.status == ConnectionStatus.unsupported)
             const Text(
               kIsWeb
-                  ? 'Turn the record, move the needle, or flick through the records below.'
+                  ? 'Turn the record, move the needle, or swipe the label.'
                   : "This version can't connect to music on this device yet.",
               style: _body,
             )

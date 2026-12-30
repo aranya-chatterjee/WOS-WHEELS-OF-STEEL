@@ -73,9 +73,13 @@ jobs:
           ./build/media_test
           # Then check that the real apps understand every script we send them.
           brew install --cask spotify || echo "::warning::Spotify could not be installed, so its scripts were not checked."
+          # Tell macOS about the new app, or scripts can't find it by id.
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Spotify.app || true
+          spotify=yes
+          osascript -e 'id of application id "com.spotify.client"' || { spotify=no; echo "::warning::Spotify's scripts were not checked."; }
           mkdir -p build/scripts && ./build/media_test --scripts build/scripts
           for script in build/scripts/*.applescript; do
-            case "$script" in *spotify*) [ -d /Applications/Spotify.app ] || continue;; esac
+            case "$script" in *spotify*) [ $spotify = yes ] || continue;; esac
             osacompile -o "$script.scpt" "$script"
             echo "ok    $(basename "$script")"
           done
