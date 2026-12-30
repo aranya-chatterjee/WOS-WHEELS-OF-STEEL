@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'music/player.dart';
@@ -26,7 +27,8 @@ Future<void> showSourceSheet(BuildContext context, Player player) => showModalBo
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                   title: Text(s.name),
-                  leading: const Icon(Icons.play_circle_outline),
+                  subtitle: s.installed ? null : const Text('Not installed. Tap to get it'),
+                  leading: Icon(s.installed ? Icons.play_circle_outline : Icons.download_outlined),
                   trailing: player.chosen?.id == s.id ? const Icon(Icons.check) : null,
                   onTap: () {
                     player.choose(s);
@@ -54,7 +56,7 @@ Future<void> showSourceSheet(BuildContext context, Player player) => showModalBo
                       labelText: 'Play a song, artist or album',
                       helperText: player.chosen == null
                           ? null
-                          : '${player.chosen!.name} plays the best match',
+                          : 'Searches in ${player.chosen!.name}',
                     ),
                     onSubmitted: (words) {
                       if (words.trim().isEmpty) return;
@@ -63,6 +65,7 @@ Future<void> showSourceSheet(BuildContext context, Player player) => showModalBo
                     },
                   ),
                 ),
+              if (!player.isDemo) _ReportButton(player: player),
             ],
           ),
         ),
@@ -70,3 +73,32 @@ Future<void> showSourceSheet(BuildContext context, Player player) => showModalBo
     ),
   ),
 );
+
+/// Copies what the music apps share with us, to paste into a bug report.
+class _ReportButton extends StatelessWidget {
+  const _ReportButton({required this.player});
+  final Player player;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    child: TextButton(
+      onPressed: () async {
+        final messenger = ScaffoldMessenger.of(context), navigator = Navigator.of(context);
+        final report = await player.report();
+        if (report != null) await Clipboard.setData(ClipboardData(text: report));
+        navigator.pop();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              report == null
+                  ? 'There are no details to copy on this device yet.'
+                  : 'Copied. It lists your phone and music apps, but no songs.',
+            ),
+          ),
+        );
+      },
+      child: const Text('Something not working? Copy details'),
+    ),
+  );
+}

@@ -109,7 +109,11 @@ class CombinedConnection implements MusicConnection {
   }
 
   @override
-  Future<void> playAgain(ShelfItem item) => system.playAgain(item);
+  Future<bool> playAgain(ShelfItem item) => system.playAgain(item);
   @override
-  Future<void> search(String words) => system.search(words);
+  Future<bool> search(String words) => system.search(words);
+  @override
+  Future<void> install(String source) => system.install(source);
+  @override
+  Future<String?> report() => system.report();
 }

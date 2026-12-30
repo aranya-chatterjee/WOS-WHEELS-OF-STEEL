@@ -15,8 +15,11 @@ enum ConnectionStatus {
 
 /// A music app the user can choose to play from.
 class MusicSource {
-  const MusicSource(this.id, this.name);
+  const MusicSource(this.id, this.name, {this.installed = true});
   final String id, name;
+
+  /// Listed even when missing, so people can see it is supported.
+  final bool installed;
 }
 
 /// A record on the shelf.
@@ -83,9 +86,18 @@ abstract class MusicConnection {
   /// Jump to a record from [MusicUpdate.upNext].
   Future<void> playUpNext(ShelfItem item);
 
-  /// Play a record that was on the deck before.
-  Future<void> playAgain(ShelfItem item);
+  /// Play a record that was on the deck before. True if the music app had to
+  /// be opened for the user to pick it.
+  Future<bool> playAgain(ShelfItem item);
 
-  /// Find a song, artist or album in the chosen app and play it.
-  Future<void> search(String words);
+  /// Find a song, artist or album in the chosen app and play it. True if the
+  /// app had to be opened for the user to pick from the results.
+  Future<bool> search(String words);
+
+  /// Show where to get an app that isn't installed.
+  Future<void> install(String source);
+
+  /// Technical details for a bug report, without any song names. Null if there
+  /// are none.
+  Future<String?> report();
 }

@@ -494,7 +494,7 @@ class _Panel extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final s in sources)
+            for (final s in sources.where((s) => s.installed).take(5))
               FilledButton(onPressed: () => player.choose(s), child: Text(s.name)),
             if (player.canSearch)
               IconButton.outlined(

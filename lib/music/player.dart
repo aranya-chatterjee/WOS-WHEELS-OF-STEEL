@@ -150,6 +150,9 @@ class Player extends ChangeNotifier {
 
   /// Follow only [source] and get it playing, or follow anything if null.
   Future<void> choose(MusicSource? source) async {
+    if (source != null && !source.installed) {
+      return _send(() => _active.install(source.id), problem: "Couldn't open the Play Store.");
+    }
     _chosen = source?.id;
     onSourceChosen?.call(_chosen);
     _doneStarting();
@@ -165,8 +168,18 @@ class Player extends ChangeNotifier {
   }
 
   Future<void> playUpNext(ShelfItem item) => _send(() => _active.playUpNext(item));
-  Future<void> playAgain(ShelfItem item) => _send(() => _active.playAgain(item));
-  Future<void> search(String words) => _send(() => _active.search(words));
+  Future<void> playAgain(ShelfItem item) => _find(() => _active.playAgain(item), item.source);
+  Future<void> search(String words) =>
+      _find(() => _active.search(words), _chosen ?? _track?.sourceId);
+
+  Future<void> _find(Future<bool> Function() command, String? source) {
+    final name = _sources.where((s) => s.id == source).firstOrNull?.name ?? 'your music app';
+    return _send(() async {
+      if (await command()) _fail('Pick it in $name, then come back here.');
+    }, problem: "Couldn't search in $name.");
+  }
+
+  Future<String?> report() => _active.report();
 
   NowPlaying? _guess;
   void _assume({Duration? position, bool? playing}) {

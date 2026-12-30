@@ -120,11 +120,19 @@ class DemoConnection implements MusicConnection {
   @override
   Future<void> playUpNext(ShelfItem item) async => _change(int.parse(item.id));
   @override
-  Future<void> playAgain(ShelfItem item) => playUpNext(item);
+  Future<bool> playAgain(ShelfItem item) async {
+    await playUpNext(item);
+    return false;
+  }
+
   @override
   Future<void> select(String? source) async {}
   @override
   Future<void> start(String source) => play();
   @override
-  Future<void> search(String words) async {}
+  Future<bool> search(String words) async => false;
+  @override
+  Future<void> install(String source) async {}
+  @override
+  Future<String?> report() async => null;
 }

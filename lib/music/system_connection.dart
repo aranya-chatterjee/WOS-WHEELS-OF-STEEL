@@ -20,7 +20,7 @@ class SystemConnection implements MusicConnection {
     final t = e['track'] as Map?;
     final sources = [
       for (final s in (e['sources'] as List? ?? const []).cast<Map<dynamic, dynamic>>())
-        MusicSource(s['id'] as String, s['name'] as String),
+        MusicSource(s['id'] as String, s['name'] as String, installed: s['installed'] != false),
     ];
     final canSearch = e['canSearch'] == true;
     if (t == null) {
@@ -88,14 +88,29 @@ class SystemConnection implements MusicConnection {
   @override
   Future<void> playUpNext(ShelfItem item) => _commands.invokeMethod('playUpNext', item.id);
   @override
-  Future<void> playAgain(ShelfItem item) => _commands.invokeMethod('playAgain', {
+  Future<bool> playAgain(ShelfItem item) => _find('playAgain', {
     'id': item.id,
     'title': item.title,
     'artist': item.artist,
     'source': item.source,
   });
   @override
-  Future<void> search(String words) => _commands.invokeMethod('search', words);
+  Future<bool> search(String words) => _find('search', words);
+
+  Future<bool> _find(String command, Object what) async =>
+      await _commands.invokeMethod<Object?>(command, what) == 'opened';
+
+  @override
+  Future<void> install(String source) => _commands.invokeMethod('install', source);
+
+  @override
+  Future<String?> report() async {
+    try {
+      return await _commands.invokeMethod<String>('report');
+    } on MissingPluginException {
+      return null;
+    }
+  }
 
   /// Android only. Keeps the home-screen widget looking like the user's deck.
   static Future<void> setWidgetStyle({required int plinth, required int vinyl, required int ink}) =>

@@ -68,7 +68,7 @@ The extension only runs on YouTube Music, and only talks to Wheels of Steel on t
 
 ## Privacy
 
-There are no accounts, analytics or servers, and nothing about your listening is sent to us or anyone else. On a Mac, Spotify gives the app a web address for each cover, so the picture is downloaded from Spotify's own servers.
+There are no accounts, analytics or servers, and nothing about your listening is sent to us or anyone else. Some music apps give a web address for a cover instead of the picture. The app then downloads it from that address, usually the music service's own servers.
 
 Android only lets an app see what's playing if it has "notification access". Wheels of Steel asks for it for that reason alone and has no code that reads notifications. See [`MediaAccessService.kt`](android/app/src/main/kotlin/app/wheelsofsteel/wheels_of_steel/MediaAccessService.kt).
 

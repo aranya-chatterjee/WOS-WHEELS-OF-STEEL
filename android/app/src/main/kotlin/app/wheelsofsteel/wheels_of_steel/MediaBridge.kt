@@ -4,8 +4,9 @@ import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.os.Build
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -29,6 +30,7 @@ import kotlin.math.min
 object MediaBridge {
     private const val TAG = "WheelsOfSteel"
     private const val ART_SIZE = 512
+    private const val YOUTUBE_MUSIC = "com.google.android.apps.youtube.music"
 
     private val main = Handler(Looper.getMainLooper())
     private var context: Context? = null
@@ -40,7 +42,7 @@ object MediaBridge {
     private val known = linkedMapOf(
         "com.spotify.music" to "Spotify",
         "com.apple.android.music" to "Apple Music",
-        "com.google.android.apps.youtube.music" to "YouTube Music",
+        YOUTUBE_MUSIC to "YouTube Music",
     )
 
     /** Only follow this app, or any app if null. */
@@ -49,7 +51,7 @@ object MediaBridge {
     /** The app we are waiting for, so we can press play once it is up. */
     private var starting: String? = null
 
-    private val queueArt = QueueArt(main) { publish() }
+    private val covers = Covers(main) { publish() }
 
     private var artKey: String? = null
     var art: Bitmap? = null
@@ -159,10 +161,53 @@ object MediaBridge {
     fun snapshot(c: Context): Map<String, Any?> = mapOf(
         "access" to hasAccess(c),
         "track" to track(c),
-        "sources" to known.filterKeys { installed(c, it) }.map { (id, name) -> mapOf("id" to id, "name" to name) },
+        "sources" to sources(c),
         "upNext" to upNext(c),
         "canSearch" to (searchTarget(c) != null),
     )
+
+    /**
+     * The big three always, so it is clear they are supported even when missing,
+     * then every other music app on the phone.
+     */
+    private fun sources(c: Context): List<Map<String, Any>> {
+        val listed = known.map { (id, name) ->
+            mapOf("id" to id, "name" to name, "installed" to installed(c, id))
+        }.sortedByDescending { it["installed"] as Boolean }
+        return listed + others(c).map { mapOf("id" to it, "name" to appName(c, it), "installed" to true) }
+    }
+
+    /** Looking through every app takes a moment, so only do it now and then. */
+    private var others: List<String> = emptyList()
+    private var othersAt = 0L
+
+    private fun others(c: Context): List<String> {
+        val now = SystemClock.elapsedRealtime()
+        if (othersAt == 0L || now - othersAt > 30_000) {
+            othersAt = now
+            val pm = c.packageManager
+            val players = pm.queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0)
+                .map { it.serviceInfo.applicationInfo }
+            val searchable = pm.queryIntentActivities(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH), 0)
+                .map { it.activityInfo.packageName }.toSet()
+            others = players.asSequence()
+                .filter { it.packageName in searchable || isAudio(it) }
+                .map { it.packageName }
+                .distinct()
+                .filter { it != c.packageName && it !in known && pm.getLaunchIntentForPackage(it) != null }
+                .sortedBy { appName(c, it).lowercase() }
+                .toList()
+        }
+        return others
+    }
+
+    private fun isAudio(app: ApplicationInfo) =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && app.category == ApplicationInfo.CATEGORY_AUDIO
+
+    /** Shows an app that isn't installed yet in the Play Store. */
+    fun install(c: Context, pkg: String): Boolean =
+        launch(c, Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))) ||
+            launch(c, Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
 
     private fun installed(c: Context, pkg: String) =
         runCatching { c.packageManager.getPackageInfo(pkg, 0) }.isSuccess
@@ -180,7 +225,7 @@ object MediaBridge {
                 "id" to it.queueId.toString(),
                 "title" to about.title?.toString().orEmpty(),
                 "artist" to about.subtitle?.toString().orEmpty(),
-                "art" to queueArt.of(c, about),
+                "art" to covers.of(c, about),
             )
         }.filter { it["title"] != "" }
     }
@@ -274,16 +319,63 @@ object MediaBridge {
         return pkg.takeIf { direct || searchIntent(it, "").resolveActivity(c.packageManager) != null }
     }
 
-    /** Asks the app to find and play something, opening it only if it must be. */
-    fun search(c: Context, words: String, from: String? = null): Boolean {
-        val pkg = from ?: searchTarget(c) ?: return false
+    /**
+     * Asks the app to find and play something. Answers "playing" if it did, or
+     * "opened" if the app had to be shown for the user to pick from the results.
+     */
+    fun search(c: Context, words: String, from: String? = null, done: (String?) -> Unit) {
+        val pkg = from ?: searchTarget(c) ?: return done(null)
         val session = sessions.firstOrNull { it.packageName == pkg }
         val actions = session?.playbackState?.actions ?: 0
-        if (session != null && actions and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L) {
-            session.transportControls.playFromSearch(words, null)
-            return true
+        // YouTube Music says it can do this, and then doesn't.
+        val direct = session != null && pkg != YOUTUBE_MUSIC &&
+            actions and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L
+        if (!direct) return done(if (openSearch(c, pkg, words)) "opened" else null)
+        val before = trackOf(session!!)
+        session.transportControls.playFromSearch(words, null)
+        var checks = 0
+        // Others may do the same, so make sure something happened.
+        val check = object : Runnable {
+            override fun run() {
+                val now = sessions.firstOrNull { it.packageName == pkg }
+                when {
+                    now != null && playing(now) && trackOf(now) != before -> done("playing")
+                    ++checks < 8 -> main.postDelayed(this, 400)
+                    else -> done(if (openSearch(c, pkg, words)) "opened" else null)
+                }
+            }
         }
-        return launch(c, searchIntent(pkg, words))
+        main.postDelayed(check, 400)
+    }
+
+    private fun trackOf(session: MediaController) = session.metadata?.let {
+        "${it.getText(MediaMetadata.METADATA_KEY_TITLE)}|${it.getText(MediaMetadata.METADATA_KEY_ARTIST)}"
+    }
+
+    private fun openSearch(c: Context, pkg: String, words: String): Boolean {
+        val page = when (pkg) {
+            YOUTUBE_MUSIC -> "https://music.youtube.com/search?q="
+            "com.spotify.music" -> "spotify:search:"
+            else -> null
+        }?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it + Uri.encode(words))).setPackage(pkg) }
+        return (page != null && launch(c, page)) || launch(c, searchIntent(pkg, words))
+    }
+
+    /** What a music app shares with us, for bug reports. Holds no song names. */
+    fun report(c: Context): String = buildString {
+        appendLine("Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}")
+        appendLine("Access: ${hasAccess(c)}, chosen: ${selected ?: "any"}")
+        appendLine("Apps: " + sources(c).joinToString { "${it["id"]}${if (it["installed"] == true) "" else " (missing)"}" })
+        for (s in sessions) {
+            val state = s.playbackState
+            val queue = s.queue.orEmpty()
+            val first = queue.firstOrNull()?.description
+            appendLine("${s.packageName}: state ${state?.state}, actions ${state?.actions}")
+            appendLine("  keys: ${s.metadata?.keySet()?.sorted()?.joinToString { it.substringAfterLast('.') }}")
+            appendLine("  queue: ${queue.size}, active ${queue.indexOfFirst { it.queueId == state?.activeQueueItemId }}")
+            appendLine("  first cover: bitmap ${first?.iconBitmap != null}, address ${first?.iconUri?.scheme}, " +
+                "extras ${first?.extras?.keySet()?.joinToString()}")
+        }
     }
 
     fun playUpNext(id: Long): Boolean {
@@ -335,6 +427,7 @@ object MediaBridge {
             ?: m?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         val uri = m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
             ?: m?.getString(MediaMetadata.METADATA_KEY_ART_URI)
+            ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
         // Includes the bitmap id: some apps send the title first and the cover later.
         val key = if (m == null) null else "$title|$artist|${bitmap?.generationId}|$uri"
         if (key == artKey) return
@@ -342,17 +435,14 @@ object MediaBridge {
         setArt(null)
         when {
             bitmap != null -> setArt(scaled(bitmap))
-            uri != null && uri.startsWith("content:") -> Thread {
-                val loaded = runCatching {
-                    context?.contentResolver?.openInputStream(Uri.parse(uri))?.use(BitmapFactory::decodeStream)
-                }.getOrNull()?.let(::scaled)
-                main.post {
+            uri != null -> context?.let { c ->
+                covers.load(c, uri) { loaded ->
                     if (key == artKey && loaded != null) {
-                        setArt(loaded)
+                        setArt(scaled(loaded))
                         publish()
                     }
                 }
-            }.start()
+            }
         }
     }
 

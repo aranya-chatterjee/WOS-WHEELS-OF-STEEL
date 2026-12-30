@@ -46,9 +46,23 @@ class FakeConnection implements MusicConnection {
   @override
   Future<void> playUpNext(ShelfItem i) => _do('up next ${i.id}');
   @override
-  Future<void> playAgain(ShelfItem i) => _do('again ${i.title}');
+  Future<bool> playAgain(ShelfItem i) async {
+    await _do('again ${i.title}');
+    return opens;
+  }
+
   @override
-  Future<void> search(String w) => _do('search $w');
+  Future<bool> search(String w) async {
+    await _do('search $w');
+    return opens;
+  }
+
+  /// Whether searching brings up the music app.
+  bool opens = false;
+  @override
+  Future<void> install(String s) => _do('install $s');
+  @override
+  Future<String?> report() async => 'Android';
 }
 
 final start = DateTime(2026);

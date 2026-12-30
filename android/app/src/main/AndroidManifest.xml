@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only to fetch covers from the web addresses music apps give for them. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Both are only for the optional beat glow, which measures what the phone
          is playing. The app never opens the microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
@@ -72,7 +74,10 @@
         <package android:name="com.spotify.music"/>
         <package android:name="com.apple.android.music"/>
         <package android:name="com.google.android.apps.youtube.music"/>
-        <!-- Lets us show the name of the app that is playing. -->
+        <!-- Any other music app, to list it and show its name. -->
+        <intent>
+            <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/>
+        </intent>
         <intent>
             <action android:name="android.media.browse.MediaBrowserService"/>
         </intent>

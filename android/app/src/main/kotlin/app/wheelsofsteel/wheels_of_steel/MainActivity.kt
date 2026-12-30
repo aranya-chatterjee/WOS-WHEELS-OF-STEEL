@@ -79,6 +79,10 @@ class MainActivity : FlutterActivity() {
         if (ok) result.success(null)
         else result.error("refused", "The music app did not accept that.", null)
 
+    /** [how] is what the music app did, or null if it did nothing. */
+    private fun answer(result: MethodChannel.Result, how: String?) =
+        if (how != null) result.success(how) else answer(result, false)
+
     private fun onCommand(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "requestAccess" -> try {
@@ -102,15 +106,17 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             }
             "start" -> answer(result, MediaBridge.start(this, call.arguments as String))
-            "search" -> answer(result, MediaBridge.search(this, call.arguments as String))
+            "search" -> MediaBridge.search(this, call.arguments as String) { answer(result, it) }
+            "install" -> answer(result, MediaBridge.install(this, call.arguments as String))
+            "report" -> result.success(MediaBridge.report(this))
             "playUpNext" -> answer(
                 result, (call.arguments as String).toLongOrNull()?.let(MediaBridge::playUpNext) ?: false)
-            "playAgain" -> answer(result, MediaBridge.search(
+            "playAgain" -> MediaBridge.search(
                 this,
                 listOf(call.argument<String>("title"), call.argument<String>("artist"))
                     .filterNot(String?::isNullOrBlank).joinToString(" "),
                 call.argument<String>("source"),
-            ))
+            ) { answer(result, it) }
             else -> {
                 val value = (call.arguments as? Number)?.toLong() ?: 0
                 if (MediaBridge.command(call.method, value)) result.success(null)

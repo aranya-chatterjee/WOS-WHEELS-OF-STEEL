@@ -45,6 +45,41 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('says what to do when the music app opens for a search', (tester) async {
+    final c = await pumpDeck(
+      tester,
+      MusicUpdate(ConnectionStatus.connected, song(playing: true), sources, const [], true),
+    );
+    c.opens = true;
+    await tester.tap(find.text('From Spotify'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(find.byType(EditableText), 'abba');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('then come back here'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('apps that are missing are listed, and lead to the store', (tester) async {
+    final c = await pumpDeck(
+      tester,
+      MusicUpdate(ConnectionStatus.connected, song(playing: true), const [
+        MusicSource('ytm', 'YouTube Music'),
+        MusicSource('apple', 'Apple Music', installed: false),
+      ]),
+    );
+    await tester.tap(find.text('From Spotify'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Not installed. Tap to get it'), findsOneWidget);
+    await tester.tap(find.text('Apple Music'));
+    await tester.pump();
+    expect(c.log, ['install apple']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('the shelf shows the queue and plays from it', (tester) async {
     final c = await pumpDeck(
       tester,
