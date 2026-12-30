@@ -49,3 +49,8 @@ app.*.map.json
 
 # Only used to test the browser extension
 node_modules/
+
+# Signing keys must never end up here
+*.pfx
+*.jks
+*.keystore
