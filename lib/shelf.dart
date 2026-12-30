@@ -1,17 +1,17 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'music/music_connection.dart';
 import 'music/player.dart';
 
-/// Records standing on a shelf: what plays next, or what played before when the
-/// music app keeps its queue to itself.
+/// The records that play next, held like a hand of cards. When the music app
+/// keeps its queue to itself, the hand holds what played earlier instead.
 class RecordShelf extends StatelessWidget {
   const RecordShelf({super.key, required this.player});
   final Player player;
-
-  static const height = 128.0;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -20,58 +20,223 @@ class RecordShelf extends StatelessWidget {
       final next = player.upNext, coming = next.isNotEmpty;
       final items = coming ? next : player.recent;
       if (items.isEmpty) return const SizedBox.shrink();
-      final ink = Theme.of(context).colorScheme.onSurface;
       final locked = player.track?.isAd ?? false;
-      return SizedBox(
-        height: height,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                coming ? 'Up next' : 'Played earlier',
-                style: const TextStyle(fontFamily: 'BagelFatOne', fontSize: 18),
-              ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: items.length,
-                itemBuilder: (context, i) => _Sleeve(
-                  item: items[i],
-                  lean: math.sin(i * 2.4 + 1) * .035,
-                  onTap: locked || items[i].id.isEmpty
-                      ? null
-                      : () => coming ? player.playUpNext(items[i]) : player.playAgain(items[i]),
-                ),
-              ),
-            ),
-            // The shelf itself.
-            Container(
-              height: 9,
-              margin: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: Color.lerp(Theme.of(context).colorScheme.surface, ink, .55),
-                borderRadius: BorderRadius.circular(3),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x44000000), blurRadius: 8, offset: Offset(0, 5)),
-                ],
-              ),
-            ),
-          ],
-        ),
+      return RecordHand(
+        items: items,
+        label: coming ? 'Up next' : 'Played earlier',
+        onPlay: locked ? null : (item) => coming ? player.playUpNext(item) : player.playAgain(item),
       );
     },
   );
 }
 
+/// A fan of sleeves. Drag, flick or scroll to go through them; the one in focus
+/// rises out of the hand, and tapping it plays it.
+class RecordHand extends StatefulWidget {
+  const RecordHand({super.key, required this.items, required this.label, required this.onPlay});
+  final List<ShelfItem> items;
+  final String label;
+  final ValueChanged<ShelfItem>? onPlay;
+
+  static const height = 168.0;
+
+  @override
+  State<RecordHand> createState() => _RecordHandState();
+}
+
+class _RecordHandState extends State<RecordHand> with TickerProviderStateMixin {
+  static const _card = 92.0, _radius = 700.0, _step = 4.4 * math.pi / 180;
+
+  /// Pixels of drag that move the hand on by one record.
+  static const _perCard = 58.0;
+
+  /// Which record is in focus; fractions are on the way between two.
+  late final _at = AnimationController.unbounded(vsync: this)..addListener(_tick);
+
+  /// 0 is a closed stack, 1 a fully opened hand.
+  late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 750));
+  int _felt = 0;
+
+  int get _last => widget.items.length - 1;
+  int get _focus => _at.value.round().clamp(0, _last);
+  bool get _still => MediaQuery.disableAnimationsOf(context);
+
+  static String _names(List<ShelfItem> items) =>
+      [for (final i in items) '${i.id} ${i.title}'].join('\n');
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_open.isDismissed) _still ? _open.value = 1 : _open.forward();
+  }
+
+  @override
+  void didUpdateWidget(RecordHand old) {
+    super.didUpdateWidget(old);
+    // Covers arriving late don't count as a new hand.
+    if (_names(old.items) == _names(widget.items)) return;
+    _felt = 0;
+    _at.value = 0;
+    if (!_still) _open.forward(from: .25);
+  }
+
+  @override
+  void dispose() {
+    _at.dispose();
+    _open.dispose();
+    super.dispose();
+  }
+
+  void _tick() {
+    if (_focus == _felt) return;
+    setState(() => _felt = _focus);
+    HapticFeedback.selectionClick();
+  }
+
+  void _goTo(int i) {
+    final to = i.clamp(0, _last).toDouble();
+    if (_still) {
+      _at.value = to;
+    } else {
+      _at.animateTo(to, duration: const Duration(milliseconds: 380), curve: Curves.easeOutBack);
+    }
+  }
+
+  void _drag(DragUpdateDetails d) {
+    final past = _at.value < 0 || _at.value > _last;
+    // Stretches a little at either end.
+    _at.value = (_at.value - d.delta.dx / _perCard * (past ? .35 : 1)).clamp(-.6, _last + .6);
+  }
+
+  void _release(DragEndDetails d) =>
+      _goTo((_at.value - d.velocity.pixelsPerSecond.dx / _perCard * .16).round());
+
+  void _wheel(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent) return;
+    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+      final by = e.scrollDelta.dx.abs() > e.scrollDelta.dy.abs()
+          ? e.scrollDelta.dx
+          : e.scrollDelta.dy;
+      if (by != 0) _goTo(_focus + by.sign.toInt());
+    });
+  }
+
+  void _tap(int i) {
+    if (i != _focus) return _goTo(i);
+    final item = widget.items[i];
+    if (item.id.isNotEmpty) widget.onPlay?.call(item);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final focused = widget.items[_felt.clamp(0, _last)];
+    return SizedBox(
+      height: RecordHand.height,
+      child: Listener(
+        onPointerSignal: _wheel,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (_) => _at.stop(),
+          onHorizontalDragUpdate: _drag,
+          onHorizontalDragEnd: _release,
+          onHorizontalDragCancel: () => _goTo(_focus),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: ExcludeSemantics(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        widget.label,
+                        style: const TextStyle(fontFamily: 'BagelFatOne', fontSize: 18),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          focused.title,
+                          style: const TextStyle(fontSize: 15),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => AnimatedBuilder(
+                    animation: Listenable.merge([_at, _open]),
+                    builder: (context, _) => _fan(box.maxWidth),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fan(double width) {
+    final at = _at.value, open = Curves.easeOutBack.transform(_open.value);
+    // The focus slides across as you go, so the hand always fills the space.
+    final along = _last == 0 ? .5 : (at / _last).clamp(0.0, 1.0);
+    final side = math.min(.5, 92 / width);
+    final focusX = width * (_last == 0 ? .5 : side + (1 - 2 * side) * along);
+    final visible = [
+      for (var i = 0; i <= _last; i++)
+        if ((i - at).abs() * _radius * _step < width + _card) i,
+    ]..sort((a, b) => (b - at).abs().compareTo((a - at).abs())); // Nearest on top.
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [for (final i in visible) _placed(i, at, open, focusX)],
+    );
+  }
+
+  Widget _placed(int i, double at, double open, double focusX) {
+    final rel = i - at, near = 1 - rel.abs().clamp(0.0, 1.0);
+    final lift = Curves.easeOut.transform(near) * open.clamp(0.0, 1.0);
+    final angle = rel * _step * open;
+    // Neighbours make room for the record in focus.
+    final room = rel.clamp(-1.0, 1.0) * 16 * open;
+    final x = focusX + math.sin(angle) * _radius + room;
+    final y = (1 - math.cos(angle)) * _radius - lift * 14 + 24;
+    return Positioned(
+      key: ValueKey(i),
+      left: x - _card / 2,
+      top: y,
+      width: _card,
+      height: _card,
+      child: Transform.rotate(
+        angle: angle,
+        child: Transform.scale(
+          scale: 1 + lift * .1,
+          child: _Sleeve(
+            item: widget.items[i],
+            onTap: () => _tap(i),
+            onActivate: widget.items[i].id.isEmpty || widget.onPlay == null
+                ? null
+                : () => widget.onPlay!(widget.items[i]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Sleeve extends StatelessWidget {
-  const _Sleeve({required this.item, required this.lean, required this.onTap});
+  const _Sleeve({required this.item, required this.onTap, required this.onActivate});
   final ShelfItem item;
-  final double lean;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
+
+  /// Plays at once, for screen readers, where there is no focus to see.
+  final VoidCallback? onActivate;
 
   /// Plain sleeves for records whose cover we don't have, told apart by title.
   static const _plain = [
@@ -87,45 +252,44 @@ class _Sleeve extends StatelessWidget {
   Widget build(BuildContext context) {
     final art = item.art;
     final color = _plain[item.title.codeUnits.fold(0, (a, b) => a + b) % _plain.length];
-    final about = item.artist.isEmpty ? item.title : '${item.title} by ${item.artist}';
-    return Tooltip(
-      message: about,
-      child: Semantics(
-        button: onTap != null,
-        label: about,
-        excludeSemantics: true,
+    return Semantics(
+      button: onActivate != null,
+      label: item.artist.isEmpty ? item.title : '${item.title} by ${item.artist}',
+      excludeSemantics: true,
+      onTap: onActivate,
+      child: GestureDetector(
         onTap: onTap,
-        child: GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 4, right: 10, top: 6),
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Transform.rotate(
-                angle: lean,
-                alignment: Alignment.bottomCenter,
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(3),
-                    border: Border.all(color: const Color(0x55FFFFFF)),
-                    boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 5)],
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(5),
+            boxShadow: const [
+              BoxShadow(color: Color(0x66000000), blurRadius: 9, offset: Offset(-2, 3)),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                art != null
+                    ? Image.memory(
+                        art,
+                        fit: BoxFit.cover,
+                        cacheWidth: 300,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => _title(color),
+                      )
+                    : _title(color),
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: const Color(0x66FFFFFF)),
+                    ),
                   ),
-                  child: art != null
-                      ? Image.memory(
-                          art,
-                          fit: BoxFit.cover,
-                          cacheWidth: 240,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, _, _) => _title(color),
-                        )
-                      : _title(color),
                 ),
-              ),
+              ],
             ),
           ),
         ),
@@ -134,7 +298,7 @@ class _Sleeve extends StatelessWidget {
   }
 
   Widget _title(Color color) => Padding(
-    padding: const EdgeInsets.all(6),
+    padding: const EdgeInsets.all(8),
     child: Text(
       item.title,
       maxLines: 4,

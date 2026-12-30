@@ -6,6 +6,7 @@ import 'package:wheels_of_steel/music/music_connection.dart';
 import 'package:wheels_of_steel/music/now_playing.dart';
 import 'package:wheels_of_steel/music/player.dart';
 import 'package:wheels_of_steel/music/system_connection.dart';
+import 'package:wheels_of_steel/shelf.dart';
 
 import 'deck_test.dart' show FakeConnection, pumpDeck, song, start;
 
@@ -52,9 +53,20 @@ void main() {
         ShelfItem(id: '42', title: 'After that'),
       ]),
     );
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
     expect(find.text('Up next'), findsOneWidget);
-    await tester.tap(find.text('After that'));
+    // Tapping one at the side brings it to the front; tapping again plays it.
+    final card = find.descendant(of: find.byType(Stack), matching: find.text('After that'));
+    await tester.tap(card.last);
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(c.log, isEmpty);
+    await tester.tap(card.last);
     expect(c.log, ['up next 42']);
+    // Flicking right goes back to the first.
+    await tester.fling(find.byType(RecordHand), const Offset(120, 0), 600);
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    await tester.tap(find.descendant(of: find.byType(Stack), matching: find.text('Next one')).last);
+    expect(c.log.last, 'up next 41');
     await tester.pumpWidget(const SizedBox());
   });
 

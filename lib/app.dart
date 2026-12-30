@@ -262,8 +262,7 @@ class _DeckScreenState extends State<DeckScreen> {
                             ),
                           ),
                           // On very short screens the deck and buttons come first.
-                          if (box.maxHeight > 560) shelf,
-                          const SizedBox(height: 14),
+                          if (box.maxHeight > 600) shelf else const SizedBox(height: 14),
                         ],
                       );
                     },
@@ -403,7 +402,7 @@ class _Panel extends StatelessWidget {
           if (player.status == ConnectionStatus.unsupported)
             const Text(
               kIsWeb
-                  ? 'Turn the record, move the needle, or swipe the label.'
+                  ? 'Turn the record, move the needle, or flick through the records below.'
                   : "This version can't connect to music on this device yet.",
               style: _body,
             )

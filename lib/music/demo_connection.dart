@@ -24,6 +24,10 @@ class DemoConnection implements MusicConnection {
     ('Neon Laundry', Duration(minutes: 2, seconds: 56)),
     ('Moon Jelly', Duration(minutes: 5, seconds: 12)),
     ('Bus Stop Disco', Duration(minutes: 3, seconds: 21)),
+    ('Lemon Static', Duration(minutes: 4, seconds: 5)),
+    ('Paper Tigers', Duration(minutes: 3, seconds: 2)),
+    ('Slow Elevator', Duration(minutes: 6, seconds: 17)),
+    ('Grape Signal', Duration(minutes: 2, seconds: 44)),
   ];
   int _at = 0, _played = 0;
   Timer? _ad;

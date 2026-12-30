@@ -20,7 +20,7 @@ These always point to the newest version. If a link says "Not Found", that versi
 Play a song in your usual music app and it lands on the deck, pulled out of its album sleeve, with the whole screen lit by the cover.
 
 - **Pick your music app** and it starts playing, right from the deck
-- **See what's next** on the record shelf, or what you played earlier
+- **See what's next** in a fanned-out hand of records you can flick through
 - **Turn the record** to move through the song
 - **Lift the needle** to pause, and drop it to play from there
 - **Swipe the label** to change track
