@@ -15,7 +15,7 @@ Download **wheels-of-steel-windows.zip** below, unzip it and open `wheels_of_ste
 
 ## Mac
 
-Download **wheels-of-steel-macos.zip** below, unzip it and open the app. If macOS blocks it, go to **System Settings > Privacy & Security** and choose **Open Anyway**. Open Spotify or Music, tap **Allow access**, and say yes when your Mac asks. YouTube Music isn't connected on Mac yet.
+Download **wheels-of-steel-macos.zip** below, unzip it and open the app. If macOS blocks it, go to **System Settings > Privacy & Security** and choose **Open Anyway**. Open Spotify or Music, tap **Allow access**, and say yes when your Mac asks. For YouTube Music, pick it in the app and add the browser extension it offers.
 
 There is no iPhone download.
 

@@ -10,7 +10,7 @@
 |---|---|---|
 | **Android** | **[Download the APK](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-android.apk)** | Connects to your music |
 | **Windows** | **[Download the zip](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-windows.zip)** | Connects to your music |
-| **macOS** | **[Download the zip](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-macos.zip)** | Connects to Spotify and Apple Music |
+| **macOS** | **[Download the zip](https://github.com/aranya-chatterjee/WOS-WHEELS-OF-STEEL/releases/latest/download/wheels-of-steel-macos.zip)** | Connects to your music |
 | **iPhone and iPad** | [Build it yourself](#build-it) | Demo only for now |
 
 These always point to the newest version. If a link says "Not Found", that version hasn't been published yet: see [all releases](../../releases). Then follow the [install steps](#install).
@@ -38,7 +38,7 @@ This is an early version. "Untested" means it is built but nobody has confirmed 
 |---|---|---|---|
 | **Android** | Untested | Untested | Untested |
 | **Windows** | Untested | Untested | Untested, in a browser |
-| **macOS** | Untested | Untested | Planned |
+| **macOS** | Untested | Untested | Untested, with the browser extension |
 | **iOS** | Planned, with limits | Planned | Planned, with limits |
 
 iOS runs in demo mode for now. On Android and Windows, most other players should work too, because the app uses the system's own media controls.
@@ -54,6 +54,17 @@ Get the app from [Download](#download) first. It isn't registered with Apple or 
 **macOS:** unzip and open the app. If macOS blocks it, go to **System Settings > Privacy & Security** and choose **Open Anyway**. Open Spotify or Music, tap **Allow access**, and say yes when your Mac asks.
 
 **iOS:** there is no download, because Apple doesn't allow it without a paid account. You can build it yourself with Xcode and a free Apple ID.
+
+## YouTube Music on a computer
+
+Windows and macOS don't tell other apps what plays next, so there is a small extension for Chrome, Edge and Brave that does. On a Mac it also makes YouTube Music work at all.
+
+1. Play YouTube Music in your browser, and tap **See what plays next** in Wheels of Steel.
+2. Tap **Save the extension**. A folder opens.
+3. In your browser, go to `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick that folder.
+4. Reload YouTube Music.
+
+The extension only runs on YouTube Music, and only talks to Wheels of Steel on the same computer. Its code is in [`extension`](extension).
 
 ## Privacy
 

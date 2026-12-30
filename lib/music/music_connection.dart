@@ -45,6 +45,7 @@ class MusicUpdate {
     this.sources = const [],
     this.upNext = const [],
     this.canSearch = false,
+    this.offerExtension = false,
   ]);
   final ConnectionStatus status;
   final NowPlaying? nowPlaying;
@@ -57,6 +58,9 @@ class MusicUpdate {
 
   /// Whether [MusicConnection.search] can work right now.
   final bool canSearch;
+
+  /// The browser extension would show more of what is playing.
+  final bool offerExtension;
 }
 
 /// One way of reaching the user's music. Each platform or service supplies its

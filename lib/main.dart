@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'deck/deck_style.dart';
+import 'desktop_none.dart' if (dart.library.io) 'desktop.dart';
 import 'glow/beat_feed.dart';
 import 'music/demo_connection.dart';
 import 'music/demo_covers.dart';
@@ -33,7 +34,11 @@ Future<void> main() async {
   // The iOS connection plugs in here once it is built.
   final player = Player(
     demo: DemoConnection(covers: drawDemoCovers()),
-    device: android || windows || macos ? SystemConnection() : null,
+    device: android
+        ? SystemConnection()
+        : windows || macos
+        ? withBrowser(SystemConnection())
+        : null,
     source: prefs.getString('source'),
     onSourceChosen: (id) => id == null ? prefs.remove('source') : prefs.setString('source', id),
   );

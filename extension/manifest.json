@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "Wheels of Steel for YouTube Music",
+  "description": "Shows YouTube Music on your Wheels of Steel turntable, including what plays next.",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlYcvCN9FYoUb3/4IHuApRZo5zj8GxETCIxeoD6dMV74HtOdDbZxSEwLtmtw7VuFu+Tz1qbPLKG9VRFcbIdSdnQRcKGw5KmVA4h/chRv6/8m+It222kRr0ER/KBGf8AvEnSqQ8JbU+utbhIkgPgByOoCDNkxJjOJJcvtCBgf5WzC9PR5ZhS3364yRdqXK658kdp6+Zsxneaq1teXwS6R77SUQybuhOBa6eL1/mKkEhXCDzKzqOox7pbmiccljZp4jdUzkxrbeP5pKJq5HmfVT8jDwDTTBjPx9wr0xLH9uQWvoEh+4ie+YAF0auSnOz5/9k/VRuEVaEUA5hXSxrvrHEwIDAQAB",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "128": "icon.png"
+  },
+  "host_permissions": [
+    "https://music.youtube.com/*",
+    "http://127.0.0.1/*",
+    "https://*.googleusercontent.com/*",
+    "https://i.ytimg.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

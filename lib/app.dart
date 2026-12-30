@@ -9,6 +9,7 @@ import 'deck/cover_finish.dart';
 import 'deck/deck_style.dart';
 import 'deck/plinth_painter.dart';
 import 'deck/turntable.dart';
+import 'extension_sheet.dart';
 import 'format.dart';
 import 'glow/beat_feed.dart';
 import 'glow/choose_glow.dart';
@@ -363,7 +364,7 @@ class _Panel extends StatelessWidget {
               IconButton(
                 onPressed: () => showRecords(context, player),
                 tooltip: shelfOf(player).$1,
-                icon: const Icon(Icons.queue_music, size: 28),
+                icon: Icon(player.upNext.isEmpty ? Icons.history : Icons.queue_music, size: 28),
               ),
           ],
         ),
@@ -397,6 +398,13 @@ class _Panel extends StatelessWidget {
         if (!player.isDemo && onOfferBeat != null)
           Center(
             child: TextButton(onPressed: onOfferBeat, child: const Text('Glow with the beat')),
+          ),
+        if (player.offerExtension)
+          Center(
+            child: TextButton(
+              onPressed: () => showExtensionSheet(context, player),
+              child: const Text('Using YouTube Music? See what plays next'),
+            ),
           ),
         if (player.isDemo) ...[
           const SizedBox(height: 12),

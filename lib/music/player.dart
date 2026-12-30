@@ -33,7 +33,7 @@ class Player extends ChangeNotifier {
   List<MusicSource> _sources = const [];
   List<ShelfItem> _upNext = const [];
   final List<ShelfItem> _recent = [];
-  bool _canSearch = false;
+  bool _canSearch = false, _offerExtension = false;
 
   /// Music apps the user can pick from.
   List<MusicSource> get sources => _sources;
@@ -44,6 +44,7 @@ class Player extends ChangeNotifier {
   /// The app being started, until its music arrives.
   MusicSource? get starting => _sources.where((s) => s.id == _starting).firstOrNull;
   bool get canSearch => !isDemo && _canSearch;
+  bool get offerExtension => !isDemo && _offerExtension;
 
   /// What plays next, if the music app tells us.
   List<ShelfItem> get upNext => _upNext;
@@ -98,6 +99,7 @@ class Player extends ChangeNotifier {
       _sources = u.sources;
       _upNext = u.upNext;
       _canSearch = u.canSearch;
+      _offerExtension = u.offerExtension;
       _remember(u.nowPlaying);
       if ((u.nowPlaying?.playing ?? false) && u.nowPlaying!.sourceId == _starting) _doneStarting();
       notifyListeners();
