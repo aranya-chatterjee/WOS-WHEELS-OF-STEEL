@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: android, os: ubuntu-latest, args: "apk --release", output: wheels-of-steel-android.apk }
+          - { name: android, os: ubuntu-latest, args: "apk --release --build-number=${{ github.run_number }}", output: wheels-of-steel-android.apk }
           - { name: windows, os: windows-latest, args: "windows --release", output: wheels-of-steel-windows.zip }
           # Intel, because GitHub often runs out of the newer Macs. The app still
           # works on both kinds.
@@ -66,6 +66,7 @@ jobs:
             alias=$(sed -n 's/^Alias name: //p' "$RUNNER_TEMP/key.txt" | head -1)
             grep -m1 'SHA256:' "$RUNNER_TEMP/key.txt"
             echo "RELEASE_KEY_ALIAS=$alias" >> "$GITHUB_ENV"
+            sed -n 's/.*SHA256: //p' "$RUNNER_TEMP/key.txt" | head -1 | tr -d ': ' | tr A-F a-f > "$RUNNER_TEMP/fingerprint"
             echo "RELEASE_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "RELEASE_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
           fi
@@ -115,7 +116,13 @@ jobs:
             echo "ok    $(basename "$script")"
           done
       - if: matrix.name == 'android'
-        run: cp build/app/outputs/flutter-apk/app-release.apk wheels-of-steel-android.apk
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk wheels-of-steel-android.apk
+          if [ -f "$RUNNER_TEMP/fingerprint" ]; then
+            signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+            "$signer" verify --print-certs wheels-of-steel-android.apk | tee signed.txt
+            grep -q "$(cat "$RUNNER_TEMP/fingerprint")" signed.txt && echo "ok    signed with the release key"
+          fi
       - if: matrix.name == 'windows'
         shell: pwsh
         run: |
